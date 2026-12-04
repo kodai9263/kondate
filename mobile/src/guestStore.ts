@@ -1,4 +1,5 @@
 import reviewedRecipes from "../../src/lib/nutrition/reviewedRecipes.json";
+import { quickWeeknightRecipes } from "../../src/lib/nutrition/quickWeeknightRecipes";
 
 export type GuestRecipe = { id: string; name: string; minutes: number; servings: number; ingredients: string[]; steps: string[]; custom: boolean };
 export type GuestState = {
@@ -9,10 +10,13 @@ export type GuestState = {
 };
 export const guestStorageKey = "kondate-local-household-v1";
 type StoragePort = Pick<Storage, "getItem" | "setItem">;
-export const guestCatalog: GuestRecipe[] = reviewedRecipes.map(recipe => ({
+export const guestCatalog: GuestRecipe[] = [...quickWeeknightRecipes.map(recipe => ({
+  id: recipe.id, name: recipe.name, minutes: recipe.totalMinutes, servings: 4,
+  ingredients: recipe.ingredients, steps: recipe.steps, custom: false,
+})), ...reviewedRecipes.map(recipe => ({
   id: `reviewed-${recipe.key.toLowerCase()}`, name: recipe.name, minutes: recipe.totalMinutes,
   servings: recipe.servings, ingredients: recipe.ingredients, steps: recipe.steps, custom: false,
-}));
+}))];
 export function emptyGuestState(): GuestState { return { version: 1, recipes: [], plans: {}, shopping: [] }; }
 const lines = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 200 && value.every(line => typeof line === "string" && line.length <= 4000);
 export function isGuestRecipe(value: unknown): value is GuestRecipe {

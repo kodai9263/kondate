@@ -104,7 +104,7 @@ export function GuestApp({ onLogin }: { onLogin: () => void }) {
           <button type="button" className="primary-button" onClick={() => setEditor({ recipe: null })}>メニューを登録</button>
           <RecipeSearch query={query} setQuery={setQuery} />
           <p>{filtered.length}品 · 通信なしでも材料・作り方を開けます。</p>
-          <div className="menu-list">{filtered.map(recipe => <button key={recipe.id} type="button" className="menu-card" onClick={() => setSelected(recipe)}><span><strong>{recipe.name}</strong><small>{recipe.custom ? "自分の料理 · " : ""}{recipe.servings}人分 · 約{recipe.minutes}分</small></span><span aria-hidden="true">›</span></button>)}</div>
+          <div className="menu-list">{filtered.map(recipe => <button key={recipe.id} type="button" className="menu-card" onClick={() => setSelected(recipe)}><span><strong>{recipe.name}</strong><small>{recipe.custom ? "自分の料理 · " : ""}材料・作り方を見る</small></span><span aria-hidden="true">›</span></button>)}</div>
           {!filtered.length && <p>該当する料理がありません。</p>}
         </> : <>
           <section className="account-card"><h2>この端末で使う</h2><p>登録なしで料理・献立・買い物を利用できます。利用期限はありません。</p><p>データはこの端末だけに保存します。アプリを削除すると失われます。</p></section>

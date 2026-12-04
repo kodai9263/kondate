@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { officialNutritionRecipes } from "@/lib/nutrition/catalog";
+import { officialRecipeDetails } from "@/lib/nutrition/recipeDetails";
 import { addPlanIngredients, daysFrom, emptyGuestState, guestCatalog, guestStorageKey, localDay,
   readGuestState, saveGuestRecipe, writeGuestState, type GuestRecipe } from "../mobile/src/guestStore";
 
@@ -10,8 +12,13 @@ const own: GuestRecipe = { id: "local-recipe", name: "自分の料理", custom: 
 describe("登録なしの端末内データ", () => {
   it("初回は個人情報不要で空の予定と買い物、閲覧できる料理を用意する", () => {
     expect(readGuestState(storage())).toEqual(emptyGuestState());
-    expect(guestCatalog.length).toBeGreaterThan(10);
+    expect(guestCatalog).toHaveLength(27);
+    expect(guestCatalog.map(recipe => recipe.id).sort()).toEqual(officialNutritionRecipes.map(recipe => recipe.id).sort());
     expect(guestCatalog.every(recipe => recipe.ingredients.length && recipe.steps.length && !recipe.custom)).toBe(true);
+    for (const recipe of guestCatalog) {
+      expect(recipe.ingredients).toEqual(officialRecipeDetails[recipe.id].ingredients);
+      expect(recipe.steps).toEqual(officialRecipeDetails[recipe.id].steps);
+    }
   });
   it("料理の編集・献立・買い物チェックを再起動後も保持し、家族データは触らない", () => {
     const port = storage();

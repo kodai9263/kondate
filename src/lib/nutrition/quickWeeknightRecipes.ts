@@ -1,4 +1,4 @@
-import type { Nutrition, ProteinSource } from "@/types/nutrition";
+import type { Nutrition, ProteinSource } from "../../types/nutrition";
 
 type QuickWeeknightRecipe = {
   id: string;
