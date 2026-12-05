@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { TodaySteps } from "./ContentSections";
+import { loadPublicRecipes } from "./publicRecipes";
 import { addPlanIngredients, daysFrom, emptyGuestState, guestCatalog, localDay, readGuestState,
   saveGuestRecipe, writeGuestState, type GuestRecipe, type GuestState } from "./guestStore";
 
@@ -21,7 +22,33 @@ export function GuestApp({ onLogin }: { onLogin: () => void }) {
   const [editor, setEditor] = useState<{ recipe: GuestRecipe | null } | null>(null);
   const [query, setQuery] = useState("");
   const [newItem, setNewItem] = useState("");
+  const [publicResult, setPublicResult] = useState<{ key: string; recipes: GuestRecipe[]; message: string }>({ key: "", recipes: [], message: "" });
+  const [publicRefresh, setPublicRefresh] = useState(0);
+  const publicRequestKey = `${tab}:${publicRefresh}`;
+  const publicRecipes = publicResult.key === publicRequestKey ? publicResult.recipes : [];
+  const publicStatus = publicResult.key === publicRequestKey ? publicResult.message : "追加の公開メニューを確認中…";
+  const apiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") || "https://kondate-bay.vercel.app";
   const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (tab !== "menu" && tab !== "planner") return;
+    const controller = new AbortController();
+    const refresh = () => setPublicRefresh(value => value + 1);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    const resume = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", resume);
+    void loadPublicRecipes(apiBase, controller.signal).then(recipes => {
+      if (controller.signal.aborted) return;
+      setPublicResult({ key: publicRequestKey, recipes, message: "" });
+      setSelected(previous => previous?.id.startsWith("published:") ? recipes.find(recipe => recipe.id === previous.id) ?? null : previous);
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      setPublicResult({ key: publicRequestKey, recipes: [], message: "追加の公開メニューを読み込めませんでした。通信を確認して再読み込みしてください。端末の料理は引き続き使えます。" });
+      setSelected(previous => previous?.id.startsWith("published:") ? null : previous);
+    });
+    return () => { controller.abort(); window.removeEventListener("focus", refresh); window.removeEventListener("online", refresh); window.removeEventListener("offline", refresh); document.removeEventListener("visibilitychange", resume); };
+  }, [apiBase, tab, publicRequestKey]);
   useEffect(() => {
     const refreshDay = () => setToday(localDay());
     window.addEventListener("focus", refreshDay);
@@ -42,13 +69,13 @@ export function GuestApp({ onLogin }: { onLogin: () => void }) {
   }
   function switchTab(next: Tab) {
     if (editor && !window.confirm("編集中の内容はまだ保存されていません。別の画面へ移りますか？")) return;
+    setPublicRefresh(value => value + 1);
     setTab(next); setEditor(null); setSelected(null); setChosenDay(null); setNotice(""); setError("");
   }
-  const recipes = [...state.recipes, ...guestCatalog];
+  const recipes = [...state.recipes, ...guestCatalog, ...publicRecipes];
   const normalized = query.normalize("NFKC").trim().toLocaleLowerCase("ja");
   const filtered = recipes.filter(recipe => recipe.name.normalize("NFKC").toLocaleLowerCase("ja").includes(normalized));
   const dinner = state.plans[today];
-  const apiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") || "https://kondate-bay.vercel.app";
   const title = editor ? editor.recipe ? "メニューを編集" : "メニューを登録" : chosenDay ? "主菜を選ぶ" : selected?.name ?? ({ today: "今日の献立", planner: "献立", shopping: "買い物リスト", menu: "料理を探す", settings: "設定" }[tab]);
 
   return <>
@@ -56,6 +83,7 @@ export function GuestApp({ onLogin }: { onLogin: () => void }) {
     <p className="read-only-note guest-mode-note">登録なしで利用中 · この端末に保存</p>
     <section className="guest-page">
       <div className="page-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1></div>
+      {(tab === "menu" || tab === "planner") && <div className="hint"><p role="status">{publicStatus || "公開された自作メニューも表示しています。"}</p><button type="button" className="text-button" onClick={() => setPublicRefresh(value => value + 1)}>公開メニューを再読み込み</button></div>}
       {loaded.error ? <section className="card" role="alert"><p>{loaded.error}</p><button type="button" className="secondary-button" onClick={() => {
         try { const data = readGuestState(localStorage); current.current = data; setState(data); setLoaded({ data, error: "" }); }
         catch { setError("まだ読み込めませんでした。元のデータは変更していません。"); }
@@ -103,7 +131,7 @@ export function GuestApp({ onLogin }: { onLogin: () => void }) {
         </> : tab === "menu" ? <>
           <button type="button" className="primary-button" onClick={() => setEditor({ recipe: null })}>メニューを登録</button>
           <RecipeSearch query={query} setQuery={setQuery} />
-          <p>{filtered.length}品 · 通信なしでも材料・作り方を開けます。</p>
+          <p>{filtered.length}品 · 追加の公開メニューの取得には通信が必要です。端末に登録した料理・保存済みの献立は通信なしでも開けます。</p>
           <div className="menu-list">{filtered.map(recipe => <button key={recipe.id} type="button" className="menu-card" onClick={() => setSelected(recipe)}><span><strong>{recipe.name}</strong><small>{recipe.custom ? "自分の料理 · " : ""}材料・作り方を見る</small></span><span aria-hidden="true">›</span></button>)}</div>
           {!filtered.length && <p>該当する料理がありません。</p>}
         </> : <>
