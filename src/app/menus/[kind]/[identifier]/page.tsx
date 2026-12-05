@@ -18,6 +18,7 @@ export default async function PublicRecipePage({ params, searchParams }: { param
   let name: string;
   let ingredients: string[];
   let steps: string[];
+  let morning: string[] = [];
   let notes: string[] = [];
   let minutes: number | undefined;
   let baseServings = 4;
@@ -35,6 +36,7 @@ export default async function PublicRecipePage({ params, searchParams }: { param
     const { data: rows, error: stepError } = await supabase.from("recipe_steps").select("phase,position,text").eq("recipe_id", recipe.id).order("position");
     if (stepError) notFound();
     name = recipe.name; ingredients = (rows ?? []).filter((row) => row.phase === "seasoning").map((row) => row.text); steps = (rows ?? []).filter((row) => row.phase === "evening").map((row) => row.text);
+    morning = (rows ?? []).filter((row) => row.phase === "morning").map((row) => row.text);
     baseServings = Number(recipe.servings_base) || 4; scalable = recipe.meta?.recipe_detail_version === 2;
     minutes = typeof recipe.meta?.total_minutes === "number" ? recipe.meta.total_minutes : undefined;
   }
@@ -43,7 +45,7 @@ export default async function PublicRecipePage({ params, searchParams }: { param
   return <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
     <Link href="/menus" className="inline-flex min-h-11 items-center text-sm underline">メニュー一覧に戻る</Link>
     <h1 className="font-mincho mt-4 text-3xl font-bold">{name}</h1><p className="mt-3 text-sm text-kondate-muted">材料・作り方は無料です。</p>
-    <RecipeCookingGuide ingredients={ingredients} morning={[]} steps={steps} notes={notes} baseServings={baseServings} scalable={scalable} totalMinutes={minutes} />
+    <RecipeCookingGuide ingredients={ingredients} morning={morning} steps={steps} notes={notes} baseServings={baseServings} scalable={scalable} totalMinutes={minutes} />
     <section className="mt-6 rounded-lg border border-kondate-line bg-white p-5"><h2 className="font-semibold">この料理から、1週間の準備を始める</h2><p className="mt-2 text-sm leading-7 text-kondate-muted">登録後もこの料理を引き継ぎます。登録から14日間、献立と買い物リストを無料で使えます。体験終了後の継続利用は月480円・年4,800円。カード登録なし・自動課金なし。</p><div className="mt-4 flex flex-wrap gap-3"><TrackedLink href={`/signup?next=${encodeURIComponent(plannerNext)}${campaignSuffix}`} eventName="menu_plan_cta" eventParams={{ recipe: selection }} className={buttonClass({})}>この料理を献立に入れる</TrackedLink><TrackedLink href={`/signup?next=${encodeURIComponent(favoriteNext)}${campaignSuffix}`} eventName="menu_favorite_cta" className={buttonClass({ variant: "secondary" })}>お気に入りに保存</TrackedLink></div></section>
   </main>;
 }

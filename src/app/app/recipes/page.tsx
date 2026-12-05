@@ -56,6 +56,7 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
   return <main className="mx-auto min-h-dvh w-full max-w-5xl px-4 pb-28 pt-5 sm:px-6"><header className="flex items-end justify-between gap-4 border-b border-kondate-line pb-5"><div><h1 className="font-mincho text-[26px] font-bold">メニュー</h1><p className="mt-1.5 text-sm text-kondate-muted">登録した料理と提供元を確認できます。</p></div><Link href="/app/recipes/new" className={buttonClass({ className: "shrink-0 px-4 text-sm" })}><Plus size={18} aria-hidden="true" />登録</Link></header>
     <Link href="/app/favorites" className="mt-4 inline-flex min-h-11 items-center text-sm underline">お気に入りを見る</Link>
     {isOwner ? <a href="/admin/recipe-sources" className="ml-5 inline-flex min-h-11 items-center text-sm underline">提供元・承諾管理（あなた専用）</a> : null}
+    {isOwner ? <a href="/admin/recipe-publications" className="ml-5 inline-flex min-h-11 items-center text-sm underline">自作メニューの公開（あなた専用）</a> : null}
     {created ? <p role="status" className="mt-5 rounded border border-kondate-done/30 bg-kondate-doneSoft p-3 text-sm">{created === "community" ? "メニューに追加しました。" : "新しいメニューを登録しました。"}</p> : null}
     {deleted ? <p role="status" className="mt-5 rounded border border-kondate-done/30 bg-kondate-doneSoft p-3 text-sm">メニューを削除しました。今後の献立候補には入りません。</p> : null}
     {error === "delete" ? <p role="alert" className="mt-5 rounded border border-kondate-alert/30 bg-kondate-alertSoft p-3 text-sm text-kondate-alert">メニューを削除できませんでした。時間をおいて、もう一度お試しください。</p> : null}
