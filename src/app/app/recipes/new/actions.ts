@@ -33,6 +33,7 @@ export async function saveRecipe(formData: FormData) {
     cookMinutes: Number(formData.get("cookMinutes")), servings: Number(formData.get("servings")),
     proteinSource: formData.get("proteinSource"), ingredients: formData.get("ingredients"),
     morning: "", steps: formData.get("steps"), ...(source?.success ? source.data : {}),
+    ...(formData.has("importMethod") ? { importMethod: formData.get("importMethod") } : {}),
   });
   if (!parsed.success) return { ok: false as const, code: "invalid", message: "料理名・人数・時間・材料・作り方を確認してください。" };
   const ids = z.object({ id: z.string().uuid(), requestId: z.string().uuid() }).safeParse({ id: formData.get("id") ?? randomUUID(), requestId: formData.get("requestId") ?? randomUUID() });
