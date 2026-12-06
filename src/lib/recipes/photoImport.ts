@@ -71,6 +71,23 @@ servingsは画像に明記された人数（整数1〜20）、cookMinutesは明�
 proteinSourceは読めた主材料から明確に分類できる場合のみfish/meat/soy/egg/noodleを選び、判断できなければnullにします。
 完成した料理の写真だけ、レシピ以外の画像、文字が全く読めない画像、複数の料理があり対象を一意に決められない画像はisRecipe=falseにします。画像に写っていない情報を作って補完してはいけません。`;
 
+// 詳細画面が番号を表示するため、明示された連番だけを写真の下書きから外す。
+function removePhotoStepNumbers(value: string): string {
+  let number = 0;
+  let consecutive = true;
+  const parts = value.split(/(\r\n?|\n)/).map(line => {
+    if (!line.trim()) return line;
+    const match = /^([ \t　]*)([0-9０-９]+)[.．][ \t　]+(.+)$/u.exec(line);
+    number += 1;
+    if (!match || !match[3].trim() || Number(match[2].normalize("NFKC")) !== number) {
+      consecutive = false;
+      return line;
+    }
+    return match[1] + match[3];
+  });
+  return consecutive ? parts.join("") : value;
+}
+
 async function readProviderJson(response: Response): Promise<unknown> {
   if (!response.body) throw new PhotoImportError("photo_import_failed", 502);
   const reader = response.body.getReader();
@@ -140,6 +157,7 @@ export async function extractRecipeFromPhoto(image: string): Promise<RecipePhoto
     const parsed = extractionSchema.safeParse(JSON.parse(texts[0].text));
     if (!parsed.success) throw new PhotoImportError("photo_import_failed", 502);
     const { isRecipe, ...draft } = parsed.data;
+    draft.steps = removePhotoStepNumbers(draft.steps);
     if (!isRecipe || !(draft.name || draft.ingredients || draft.steps)) throw new PhotoImportError("recipe_not_found", 422);
     const missing = [
       !draft.name && "料理名を読み取れませんでした。入力してください。",
