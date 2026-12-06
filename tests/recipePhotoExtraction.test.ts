@@ -54,6 +54,42 @@ describe("レシピ画像の読み取り", () => {
     expect(body.text.format.strict).toBe(true);
     expect(body).not.toHaveProperty("tools");
   });
+  it.each([
+    ["半角数字とピリオド", "1. トマトを切る\n2. 卵を溶く\n3. 炒める"],
+    ["全角数字とピリオド", "１． トマトを切る\n２． 卵を溶く\n３． 炒める"],
+  ])("%sの連番を外して二重表示を防ぐ", async (_label, steps) => {
+    fetchMock.mockResolvedValue(result({ ...draft, steps }));
+    expect((await extractRecipeFromPhoto(image)).steps).toBe("トマトを切る\n卵を溶く\n炒める");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it.each(["1) 切る\n2) 混ぜる", "（1） 切る\n（2） 混ぜる", "① 切る\n② 混ぜる", "1、 切る\n2、 混ぜる"])("ピリオド以外の番号は曖昧なため保持する: %s", async steps => {
+    fetchMock.mockResolvedValue(result({ ...draft, steps }));
+    expect((await extractRecipeFromPhoto(image)).steps).toBe(steps);
+  });
+  it("番号だけを外し、材料・手順の小数、分数、温度と工程参照は保つ", async () => {
+    const ingredients = "にんじん 1/2本\n塩 1.5g";
+    fetchMock.mockResolvedValue(result({ ...draft, ingredients, steps: "1. 1.5cm幅に切り、1/2量を使う\n2. （1）を180℃で15分焼く" }));
+    const value = await extractRecipeFromPhoto(image);
+    expect(value.ingredients).toBe(ingredients);
+    expect(value.steps).toBe("1.5cm幅に切り、1/2量を使う\n（1）を180℃で15分焼く");
+  });
+  it("行頭の小数・分数・単位付き数値を番号とみなさない", async () => {
+    const steps = "1.5cm幅に切る\n1/2量を入れる\n2cm幅に切る\n１．５cm幅に切る";
+    fetchMock.mockResolvedValue(result({ ...draft, steps }));
+    expect((await extractRecipeFromPhoto(image)).steps).toBe(steps);
+  });
+  it.each(["（1）を加える\n（2）を混ぜる", "（1） を加える\n（2） を混ぜる", "① を加える\n② を混ぜる"])("行頭の工程参照を保持する: %s", async steps => {
+    fetchMock.mockResolvedValue(result({ ...draft, steps }));
+    expect((await extractRecipeFromPhoto(image)).steps).toBe(steps);
+  });
+  it.each(["2. 切る\n3. 混ぜる", "1. 切る\n3. 混ぜる", "1. 切る\n混ぜる", "1.   \n2. 混ぜる"])("連番と判断できない入力はそのまま返す: %s", async steps => {
+    fetchMock.mockResolvedValue(result({ ...draft, steps }));
+    expect((await extractRecipeFromPhoto(image)).steps).toBe(steps);
+  });
+  it("番号を外しても改行、空行、本文の順序と字下げを保つ", async () => {
+    fetchMock.mockResolvedValue(result({ ...draft, steps: "1. 切る\r\n\r\n  2. 混ぜる" }));
+    expect((await extractRecipeFromPhoto(image)).steps).toBe("切る\r\n\r\n  混ぜる");
+  });
   it("不明の人数・時間や手順を推測で埋めず、確認事項を返す", async () => {
     fetchMock.mockResolvedValue(result({ ...draft, servings: null, cookMinutes: null, steps: "" }));
     const value = await extractRecipeFromPhoto(image);
