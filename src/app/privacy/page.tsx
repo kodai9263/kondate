@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="プライバシーポリシー" updated="2026年11月14日">
+    <LegalPage title="プライバシーポリシー" updated="2026年12月6日">
       <p>「きょうのごはん」のWeb版・スマホアプリで取り扱う情報について説明します。</p>
       <section>
         <h2 className="text-lg font-black">取得する情報</h2>
@@ -31,8 +31,14 @@ export default function PrivacyPage() {
           <li>Stripe：Web版の購入と契約管理。</li>
           <li>Brevo：登録確認・パスワード再設定メールとフィードバック通知の配信。送信先メールアドレス、メール本文、配信状況などを取り扱います。</li>
           <li>Google Gmail：お問い合わせとフィードバック通知の受信・保管、返信対応。</li>
+          <li>OpenAI：写真・スクリーンショットからのレシピ読み取り。利用者が「読み取る」を押したときに、選択した画像を縮小して送信します。</li>
         </ul>
         <p className="mt-3">各サービスには、機能の提供に必要な範囲で情報を送信します。各社の規約・プライバシーポリシーに基づき、日本国外で情報が処理される場合があります。</p>
+      </section>
+      <section>
+        <h2 className="text-lg font-black">写真からのレシピ取り込み</h2>
+        <p className="mt-2">読み取りに使用した画像は、本サービスのデータベースや画像保管領域には保存しません。OpenAI側での情報の取り扱いは同社のデータ管理方針に従います。レシピ以外の個人情報が写り込んでいないことを確認してからご利用ください。</p>
+        <p className="mt-2">読み取り結果は保存前に確認・修正できます。「保存」を押した内容だけを家族の料理として登録します。不正利用の防止と利用回数の管理のため、アカウントの識別子と日ごとの読み取り回数を記録します。</p>
       </section>
       <section>
         <h2 className="text-lg font-black">アクセス解析と端末への保存</h2>

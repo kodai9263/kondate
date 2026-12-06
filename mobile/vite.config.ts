@@ -6,6 +6,7 @@ export default defineConfig(({ command, mode }) => {
     throw new Error("端末向けビルドにはHTTPSのVITE_API_BASE_URLが必要です");
   }
   return {
+    resolve: { dedupe: ["react", "react-dom"] },
     server: {
       port: 5173,
       proxy: { "/api": "http://localhost:3000" },

@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { extractRecipeFromPhoto, validateRecipePhotoImage } from "@/lib/recipes/photoImport";
+
+const image = `data:image/png;base64,${Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]).toString("base64")}`;
+const draft = {
+  isRecipe: true, name: "にんじんのスープ", ingredients: "にんじん 1本\n水 300ml", steps: "にんじんを切る\n煮る",
+  servings: 2, cookMinutes: 20, proteinSource: null, warnings: [],
+};
+const fetchMock = vi.fn();
+function result(value: unknown = draft, status = "completed") {
+  return Response.json({ status, output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(value) }] }] });
+}
+
+beforeEach(() => {
+  vi.stubEnv("OPENAI_API_KEY", "test-placeholder-not-a-secret");
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockReset().mockResolvedValue(result());
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe("レシピ画像の入力検証", () => {
+  it("PNG・JPEG・WebPのData URLを受け付ける", () => {
+    expect(validateRecipePhotoImage(image)).toBe(image);
+    for (const [type, bytes] of [["jpeg", Buffer.from([255,216,255,224])], ["webp", Buffer.from("RIFFxxxxWEBP")]] as const) {
+      const data = `data:image/${type};base64,${bytes.toString("base64")}`;
+      expect(validateRecipePhotoImage(data)).toBe(data);
+    }
+  });
+  it("外部URL・SVG・偽MIME・壊れたbase64を拒否する", () => {
+    for (const input of [null, {}, "https://localhost/private", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/jpeg;base64,aGVsbG8=", image + "x", "data:image/png;base64,abc="]) {
+      expect(() => validateRecipePhotoImage(input)).toThrow("invalid_image");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("2MBを超える画像はAPIへ送らない", async () => {
+    const oversized = `data:image/png;base64,${Buffer.alloc(2 * 1024 * 1024 + 1).toString("base64")}`;
+    await expect(extractRecipeFromPhoto(oversized)).rejects.toMatchObject({ code: "image_too_large", status: 413 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("レシピ画像の読み取り", () => {
+  it("固定モデル・1枚・出力上限・履歴保存無効で送り、下書きだけを返す", async () => {
+    const value = await extractRecipeFromPhoto(image);
+    expect(value).toMatchObject({ name: draft.name, ingredients: draft.ingredients, servings: 2 });
+    expect(value).not.toHaveProperty("isRecipe");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://api.openai.com/v1/responses");
+    const body = JSON.parse(options.body);
+    expect(body).toMatchObject({ model: "gpt-5.4-mini", max_output_tokens: 4096, store: false, service_tier: "default", reasoning: { effort: "none" } });
+    expect(body.input[0].content).toHaveLength(2);
+    expect(body.input[0].content[1]).toEqual({ type: "input_image", image_url: image, detail: "high" });
+    expect(body.text.format.strict).toBe(true);
+    expect(body).not.toHaveProperty("tools");
+  });
+  it("不明の人数・時間や手順を推測で埋めず、確認事項を返す", async () => {
+    fetchMock.mockResolvedValue(result({ ...draft, servings: null, cookMinutes: null, steps: "" }));
+    const value = await extractRecipeFromPhoto(image);
+    expect(value.servings).toBeNull();
+    expect(value.cookMinutes).toBeNull();
+    expect(value.steps).toBe("");
+    expect(value.warnings).toEqual(expect.arrayContaining(["何人分かを確認して入力してください。", "全体の調理時間を確認して入力してください。", "作り方を読み取れませんでした。入力してください。"]));
+  });
+  it("料理写真だけ・全く読めない画像はレシピとして返さない", async () => {
+    for (const value of [{ ...draft, isRecipe: false }, { ...draft, name: "", ingredients: "", steps: "" }]) {
+      fetchMock.mockResolvedValue(result(value));
+      await expect(extractRecipeFromPhoto(image)).rejects.toMatchObject({ code: "recipe_not_found", status: 422 });
+    }
+  });
+  it("途中で切れた出力・不正な分量データ・余分な公開設定を拒否する", async () => {
+    fetchMock.mockResolvedValue(result(draft, "incomplete"));
+    await expect(extractRecipeFromPhoto(image)).rejects.toMatchObject({ code: "photo_import_failed" });
+    for (const value of [{ ...draft, servings: 0 }, { ...draft, cookMinutes: 999 }, { ...draft, name: "a".repeat(81) }, { ...draft, visibility: "community" }]) {
+      fetchMock.mockResolvedValue(result(value));
+      await expect(extractRecipeFromPhoto(image)).rejects.toMatchObject({ code: "photo_import_failed" });
+    }
+  });
+  it("モデルの拒否を読み取り失敗として扱う", async () => {
+    fetchMock.mockResolvedValue(Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: "refused" }] }] }));
+    await expect(extractRecipeFromPhoto(image)).rejects.toMatchObject({ code: "recipe_not_found" });
+  });
+  it("APIキー未設定時には送信しない", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "");
+    await expect(extractRecipeFromPhoto(image)).rejects.toMatchObject({ code: "photo_import_unavailable", status: 503 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("プロバイダエラー本文を返さず、自動再試行しない", async () => {
+    fetchMock.mockResolvedValue(new Response("private provider detail", { status: 500 }));
+    await expect(extractRecipeFromPhoto(image)).rejects.toMatchObject({ message: "photo_import_failed", status: 502 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValue(new Response("private billing detail", { status: 429 }));
+    await expect(extractRecipeFromPhoto(image)).rejects.toMatchObject({ message: "photo_import_limit", status: 429 });
+  });
+  it("長時間の応答は打ち切り、再試行しない", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation((_url, options) => new Promise((_resolve, reject) => {
+      options.signal.addEventListener("abort", () => reject(new Error("aborted")));
+    }));
+    const outcome = expect(extractRecipeFromPhoto(image)).rejects.toMatchObject({ code: "photo_import_timeout", status: 504 });
+    await vi.advanceTimersByTimeAsync(45_000);
+    await outcome;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("大きすぎる応答を拒否する", async () => {
+    fetchMock.mockResolvedValue(new Response("x".repeat(256 * 1024 + 1)));
+    await expect(extractRecipeFromPhoto(image)).rejects.toMatchObject({ code: "photo_import_failed" });
+  });
+});
