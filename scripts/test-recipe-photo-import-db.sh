@@ -49,7 +49,7 @@ create table auth.users (id uuid primary key, is_anonymous boolean not null defa
 grant usage on schema public to anon, authenticated, service_role;
 """
 sql(fixture)
-migration = Path("supabase/migrations/20261206010838_recipe_photo_import_limits.sql")
+migration = Path("supabase/migrations/20261206022532_recipe_photo_import_limits.sql")
 sql("begin;\n" + migration.read_text() + "\ncommit;")
 passed("最小fixtureにmigrationを単独適用")
 
