@@ -13,7 +13,7 @@ import {createRoot} from 'react-dom/client';
 import {MenuEditor} from './mobile/src/MenuEditor';
 function Preview(){
  const [revision,setRevision]=useState(0);const [saved,setSaved]=useState(null);const [state,setState]=useState({imports:0,urlImports:0,saves:0});
- const [online,setOnline]=useState(true);const [token,setToken]=useState(0);
+ const [online,setOnline]=useState(true);const [token,setToken]=useState(0);const [account,setAccount]=useState("preview-user-a");
  useEffect(()=>{const timer=setInterval(()=>fetch('/__state').then(r=>r.json()).then(setState),300);return()=>clearInterval(timer);},[]);
  return <main style={{maxWidth:640,margin:'0 auto',padding:16}}>
   <aside style={{padding:12,background:'#edf4f9',marginBottom:16}}><strong>画面検証用（外部通信なし）</strong>
@@ -21,8 +21,10 @@ function Preview(){
   <p role='status'>写真読み取り回数：{state.imports}／URL読み取り回数：{state.urlImports}／保存回数：{state.saves}</p>
   <label><input type='checkbox' checked={online} onChange={e=>setOnline(e.target.checked)}/>オンライン</label>
   <button type='button' className='secondary-button' onClick={()=>setToken(v=>v+1)}>認証を更新する</button>
+  <label>確認用アカウント<select value={account} onChange={e=>setAccount(e.target.value)}><option value='preview-user-a'>利用者A</option><option value='preview-user-b'>利用者B</option></select></label>
+  <button type='button' className='secondary-button' onClick={async()=>{const response=await fetch('/fixture.png');const file=new File([await response.blob()],'recipe-photo.png',{type:'image/png'});const transfer=new DataTransfer();transfer.items.add(file);const input=document.querySelector('input[type=file]');if(input){input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));}}}>確認用画像を選ぶ</button>
   <button type='button' className='secondary-button' onClick={()=>{setRevision(v=>v+1);setSaved(null);}}>登録画面を開き直す</button></aside>
-  {saved?<><h1>保存した内容</h1><pre aria-label='保存内容' style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(saved,null,2)}</pre></>:<MenuEditor key={revision} id={null} accessToken={'preview-token-not-real-'+token} online={online} onClose={()=>setRevision(v=>v+1)} onSaved={()=>void fetch('/__state').then(r=>r.json()).then(v=>setSaved(v.saved))}/>}
+  {saved?<><h1>保存した内容</h1><pre aria-label='保存内容' style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(saved,null,2)}</pre></>:<MenuEditor key={revision} id={null} userId={account} accessToken={'preview-token-not-real-'+token} online={online} onClose={()=>setRevision(v=>v+1)} onSaved={()=>void fetch('/__state').then(r=>r.json()).then(v=>setSaved(v.saved))}/>}
  </main>;
 }
 createRoot(document.getElementById('root')).render(<Preview/>);`, loader: "tsx", resolveDir: process.cwd() },
@@ -57,6 +59,7 @@ createServer(async (req, res) => {
     if(mode==='save-unknown')return json({error:"recipe_save_unavailable"},503);
     return json({version:1,id:body.id});
   }
+  if(url.pathname==='/fixture.png'){res.setHeader('Content-Type','image/png');return res.end(readFileSync('tests/fixtures/recipe-photo.png'));}
   if(url.pathname==='/app.js'){res.setHeader('Content-Type','text/javascript');return res.end(bundle.outputFiles[0].contents);}
   if(url.pathname==='/app.css'){res.setHeader('Content-Type','text/css');return res.end(readFileSync('mobile/src/style.css'));}
   res.setHeader('Content-Type','text/html; charset=utf-8');

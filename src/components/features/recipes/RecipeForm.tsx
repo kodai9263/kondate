@@ -16,7 +16,7 @@ function subscribeOnline(change: () => void) {
 
 const inputClass = "mt-2 min-h-12 w-full rounded-lg border border-kondate-line bg-white px-3.5 py-2 text-base font-normal focus:border-kondate-accent";
 const buttonClass = "min-h-12 rounded-lg bg-kondate-accent px-4 py-2 font-semibold text-white disabled:opacity-50";
-export function RecipeForm() {
+export function RecipeForm({ userId }: { userId: string }) {
   const router = useRouter();
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
   const form = useRef<HTMLFormElement>(null);
@@ -91,7 +91,7 @@ export function RecipeForm() {
       <p className="text-sm text-kondate-muted">キッコーマンの対応ページから材料・作り方を読み取ります。その他のサイトは下の欄へ入力・貼り付けできます。</p>
       <button className={buttonClass} disabled={busy || photoBusy || !!pending || !online}>材料・作り方を読み取る</button>
     </form>
-    <RecipePhotoImport key={photoRevision} endpoint="/api/recipes/photo-import" disabled={busy || !!pending || !online} onBusyChange={photoBusyChanged} onApply={applyPhoto} />
+    <RecipePhotoImport key={`${userId}:${photoRevision}`} userId={userId} endpoint="/api/recipes/photo-import" disabled={busy || !!pending || !online} onBusyChange={photoBusyChanged} onApply={applyPhoto} />
     {!online && <p role="status" className="text-sm">通信を戻してから読み取り・保存してください。</p>}
     <p className="text-sm leading-7 text-kondate-muted">保存したメニューは、ご自身と同じ家族グループのメンバーが利用できます。外部サイトを参考にする場合は、利用条件を確認し、保存・利用が認められている範囲で入力してください。写真や紹介文の無断転載はお控えください。</p>
     <form ref={form} onSubmit={event => void save(event)} className="space-y-5" onChange={() => { if (form.current) form.current.dataset.dirty = "true"; }}>
