@@ -27,7 +27,7 @@ export default async function NewRecipePage({ searchParams }: { searchParams: Pr
       <Link href="/app/recipes" className="inline-flex min-h-11 items-center gap-2 text-sm text-kondate-muted transition-colors hover:text-kondate-ink"><ArrowLeft size={18} aria-hidden="true" />メニュー一覧</Link>
       <header className="mt-4 border-b border-kondate-line pb-5"><h1 className="font-mincho text-[26px] font-bold">メニューを登録</h1><p className="mt-1.5 text-sm text-kondate-muted">ご自身の料理の材料と作り方を入力して、家族のメニューに追加できます。</p></header>
       {error ? <p role="alert" className="mt-5 rounded border border-kondate-alert/30 bg-kondate-alertSoft p-3 text-sm text-kondate-alert">{errors[error] ?? errors.save}</p> : null}
-      <RecipeForm />
+      <RecipeForm userId={user.id} />
     </main>
   );
 }

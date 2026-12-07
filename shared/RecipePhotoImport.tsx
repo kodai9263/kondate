@@ -3,10 +3,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ChangeEvent } from "react";
 import type { RecipePhotoDraft } from "./recipePhoto";
+import { requestRecipePhotoConsent } from "./recipePhotoConsent";
 import { prepareRecipePhoto, readRecipePhoto, recipePhotoAccept, recipePhotoWarnings, validateRecipePhotoFile } from "./recipePhotoClient";
 
 type Props = {
   endpoint: string;
+  userId: string | null;
   accessToken?: string;
   disabled?: boolean;
   onBusyChange: (busy: boolean) => void;
@@ -16,7 +18,7 @@ const buttonStyle: CSSProperties = { minHeight: 44, border: "1px solid #d9b4a6",
 const buttonAppearance = (disabled: boolean): CSSProperties => ({ ...buttonStyle, ...(disabled ? { opacity: 0.5, cursor: "not-allowed", background: "#f2eee8", color: "#756b63" } : { cursor: "pointer" }) });
 const noteStyle: CSSProperties = { margin: "8px 0", fontSize: 13, lineHeight: 1.7, color: "#6b5b50" };
 
-export function RecipePhotoImport({ endpoint, accessToken, disabled = false, onBusyChange, onApply }: Props) {
+export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = false, onBusyChange, onApply }: Props) {
   const id = useId();
   const [selected, setSelected] = useState<{ file: File; preview: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,7 +31,7 @@ export function RecipePhotoImport({ endpoint, accessToken, disabled = false, onB
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => { if (selected) URL.revokeObjectURL(selected.preview); }, [selected]);
-  useLayoutEffect(() => () => { generation.current += 1; active.current?.abort(); active.current = null; setBusy(false); onBusyChange(false); }, [endpoint, accessToken, onBusyChange]);
+  useLayoutEffect(() => () => { generation.current += 1; active.current?.abort(); active.current = null; setBusy(false); onBusyChange(false); }, [endpoint, userId, accessToken, onBusyChange]);
   // 接続状態の変更を反映した直後に中止し、古い結果が入力欄へ届くのを防ぐ。
   useLayoutEffect(() => { if (disabled) active.current?.abort(); }, [disabled]);
 
@@ -61,7 +63,8 @@ export function RecipePhotoImport({ endpoint, accessToken, disabled = false, onB
   }
 
   async function read() {
-    if (!selected || disabled || active.current) return;
+    if (!selected || !userId || disabled || active.current) return;
+    if (!requestRecipePhotoConsent(userId)) return;
     const abort = new AbortController();
     active.current = abort;
     const current = ++generation.current;
@@ -84,14 +87,13 @@ export function RecipePhotoImport({ endpoint, accessToken, disabled = false, onB
   }
 
   const warnings = draft ? recipePhotoWarnings(draft) : [];
-  const cannotRead = disabled || busy || !selected;
+  const cannotRead = disabled || busy || !selected || !userId;
 
   return <section aria-labelledby={`${id}-heading`} style={{ border: "1px solid #e5d5c7", borderRadius: 14, padding: 16, background: "#fffdf8", marginBottom: 20 }}>
     <h2 id={`${id}-heading`} style={{ margin: "0 0 8px", fontSize: 17, fontWeight: 700 }}>写真・スクショから取り込む</h2>
     <p id={`${id}-help`} style={noteStyle}>材料・作り方が写った画像を1枚選べます。読み取った内容は、保存前に確認・修正できます。</p>
     <label style={{ display: "block", fontSize: 14, fontWeight: 600 }} htmlFor={`${id}-file`}>レシピの写真を選ぶ</label>
-    <input ref={input} id={`${id}-file`} type="file" accept={recipePhotoAccept} disabled={disabled || busy} onChange={choose} aria-describedby={`${id}-help ${id}-privacy`} style={{ display: "block", maxWidth: "100%", margin: "10px 0", fontSize: 14 }} />
-    <p id={`${id}-privacy`} style={noteStyle}>「読み取る」を押すと、選んだ画像をOpenAIへ送信します。レシピ以外の個人情報が写っていないか確認してください。画像自体はメニューに保存しません。</p>
+    <input ref={input} id={`${id}-file`} type="file" accept={recipePhotoAccept} disabled={disabled || busy} onChange={choose} aria-describedby={`${id}-help`} style={{ display: "block", maxWidth: "100%", margin: "10px 0", fontSize: 14 }} />
     {selected && <figure style={{ margin: "12px 0" }}>
       {/* 元の画像を見比べられるよう、端末内の一時URLを表示する。 */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
