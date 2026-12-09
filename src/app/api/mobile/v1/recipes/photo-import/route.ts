@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   try {
     let auth;
     try {
-      auth = await authorizeMobileRequest(request, origin);
+      auth = await authorizeMobileRequest(request, origin, { requireFamilyAccess: false });
     } catch {
       return mobileJsonError("photo_import_unavailable", 503, origin);
     }

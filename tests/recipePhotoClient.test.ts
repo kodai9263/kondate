@@ -43,6 +43,15 @@ describe("写真取り込みの端末処理", () => {
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ image: "data:image/jpeg;base64,image" });
   });
 
+  it.each([
+    ["photo_import_free_limit", "無料の写真取り込み3回"],
+    ["photo_import_monthly_limit", "翌月1日"],
+    ["photo_import_service_limit", "利用回数は消費していません"],
+  ])("上限の種類を区別する: %s", async (code, expected) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 429 })));
+    await expect(readRecipePhoto("/api/recipes/photo-import", "image", new AbortController().signal)).rejects.toThrow(expected);
+  });
+
   it("利用上限は明示して自動再試行せず、取り込み中止後は送信しない", async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json({ error: "photo_import_limit" }, { status: 429 }));
     vi.stubGlobal("fetch", fetcher);

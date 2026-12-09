@@ -92,6 +92,7 @@ export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = fa
   return <section aria-labelledby={`${id}-heading`} style={{ border: "1px solid #e5d5c7", borderRadius: 14, padding: 16, background: "#fffdf8", marginBottom: 20 }}>
     <h2 id={`${id}-heading`} style={{ margin: "0 0 8px", fontSize: 17, fontWeight: 700 }}>写真・スクショから取り込む</h2>
     <p id={`${id}-help`} style={noteStyle}>材料・作り方が写った画像を1枚選べます。読み取った内容は、保存前に確認・修正できます。</p>
+    <p style={noteStyle}>無料は1アカウントにつき初回3回まで。家族プランは家族全体で月30回まで（日本時間の毎月1日にリセット）。読み取り失敗は回数に含みません。</p>
     <label style={{ display: "block", fontSize: 14, fontWeight: 600 }} htmlFor={`${id}-file`}>レシピの写真を選ぶ</label>
     <input ref={input} id={`${id}-file`} type="file" accept={recipePhotoAccept} disabled={disabled || busy} onChange={choose} aria-describedby={`${id}-help`} style={{ display: "block", maxWidth: "100%", margin: "10px 0", fontSize: 14 }} />
     {selected && <figure style={{ margin: "12px 0" }}>

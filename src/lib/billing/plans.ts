@@ -16,7 +16,7 @@ export const billingPlans: BillingPlan[] = [
     name: "無料",
     priceLabel: "0円",
     description: "料理を探し、献立と買い物を14日間試すプラン",
-    features: ["登録不要のメニュー・材料・作り方", "お気に入り・わが家のメニュー保存", "登録から14日間、献立と買い物リストを無料体験", "カード登録・自動課金なし"],
+    features: ["写真からのレシピ取り込み：初回3回（ログイン必要）", "登録不要のメニュー・材料・作り方", "お気に入り・わが家のメニュー保存", "登録から14日間、献立と買い物リストを無料体験", "カード登録・自動課金なし"],
   },
   {
     id: "family_monthly",
@@ -25,7 +25,7 @@ export const billingPlans: BillingPlan[] = [
     description: "無料体験後も献立と買い物をまとめて準備するプラン",
     stripePriceEnv: "STRIPE_PRICE_FAMILY_MONTHLY",
     highlighted: true,
-    features: ["無料プランの全機能", "家族の招待と継続共有", "家族間のチェック同期", "週間・月間献立と買い物リストの継続利用"],
+    features: ["無料プランの全機能", "写真からのレシピ取り込み：家族全体で月30回", "家族の招待と継続共有", "家族間のチェック同期", "週間・月間献立と買い物リストの継続利用"],
   },
   {
     id: "family_yearly",
