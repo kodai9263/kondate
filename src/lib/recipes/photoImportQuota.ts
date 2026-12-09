@@ -13,15 +13,35 @@ export function assertRecipePhotoImportEnabled() {
   }
 }
 
+const reservationSchema = z.object({
+  reservationId: z.uuid(), tier: z.enum(["free", "family"]), limit: z.number().int().positive(), remaining: z.number().int().nonnegative(),
+});
+
 export async function reserveRecipePhotoImport(userId: string) {
   try {
-    const { data, error } = await getSupabaseAdmin().rpc("reserve_recipe_photo_import", { target_user_id: userId });
-    if (error || (data !== true && data !== false)) {
-      throw new PhotoImportError("photo_import_unavailable", 503);
+    const { data, error } = await getSupabaseAdmin().rpc("reserve_recipe_photo_import_quota", { target_user_id: userId });
+    if (error) throw new PhotoImportError("photo_import_unavailable", 503);
+    const code = data && typeof data === "object" ? data.error : null;
+    if (["photo_import_free_limit", "photo_import_monthly_limit", "photo_import_service_limit"].includes(code)) {
+      throw new PhotoImportError(code, 429);
     }
-    if (!data) throw new PhotoImportError("photo_import_limit", 429);
+    if (code === "family_access_required") throw new PhotoImportError(code, 403);
+    const result = reservationSchema.safeParse(data);
+    if (!result.success) throw new PhotoImportError("photo_import_unavailable", 503);
+    return result.data;
   } catch (error) {
     if (error instanceof PhotoImportError) throw error;
+    throw new PhotoImportError("photo_import_unavailable", 503);
+  }
+}
+
+export async function finishRecipePhotoImport(userId: string, reservationId: string, succeeded: boolean) {
+  try {
+    const { data, error } = await getSupabaseAdmin().rpc("finish_recipe_photo_import_quota", {
+      target_user_id: userId, reservation_id: reservationId, succeeded,
+    });
+    if (error || data !== true) throw new PhotoImportError("photo_import_unavailable", 503);
+  } catch {
     throw new PhotoImportError("photo_import_unavailable", 503);
   }
 }

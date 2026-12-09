@@ -110,7 +110,7 @@ async function readProviderJson(response: Response): Promise<unknown> {
   }
 }
 
-export async function extractRecipeFromPhoto(image: string): Promise<RecipePhotoDraft> {
+export async function extractRecipeFromPhoto(image: string, signal?: AbortSignal): Promise<RecipePhotoDraft> {
   validateRecipePhotoImage(image);
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new PhotoImportError("photo_import_unavailable", 503);
@@ -121,7 +121,7 @@ export async function extractRecipeFromPhoto(image: string): Promise<RecipePhoto
     const response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       cache: "no-store",
       body: JSON.stringify({
         model: MODEL,

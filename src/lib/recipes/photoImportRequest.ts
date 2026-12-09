@@ -1,5 +1,5 @@
 import { extractRecipeFromPhoto, PhotoImportError, validateRecipePhotoImage } from "@/lib/recipes/photoImport";
-import { assertRecipePhotoImportEnabled, reserveRecipePhotoImport } from "@/lib/recipes/photoImportQuota";
+import { assertRecipePhotoImportEnabled, reserveRecipePhotoImport, finishRecipePhotoImport } from "@/lib/recipes/photoImportQuota";
 
 const maxRequestBytes = 3 * 1024 * 1024;
 
@@ -47,12 +47,25 @@ export async function createRecipePhotoDraft(request: Request, authenticatedUser
   }
   const image = validateRecipePhotoImage(body.image);
   assertRecipePhotoImportEnabled();
-  await reserveRecipePhotoImport(authenticatedUserId);
-  // 予約待ちの間に有効期限を過ぎた場合も、外部APIへの送信を止める。
-  assertRecipePhotoImportEnabled();
-  // 上流側で料金が発生したか不明な失敗でも、予約済み回数を戻さない。
-  const draft = await extractRecipeFromPhoto(image);
-  return { version: 1, draft };
+  const reservation = await reserveRecipePhotoImport(authenticatedUserId);
+  try {
+    // 予約待ちの間の期限切れ・切断も、利用者の回数を消費しない。
+    assertRecipePhotoImportEnabled();
+    if (request.signal.aborted) throw new PhotoImportError("photo_import_failed", 502);
+    const draft = await extractRecipeFromPhoto(image, request.signal);
+    if (request.signal.aborted) throw new PhotoImportError("photo_import_failed", 502);
+    await finishRecipePhotoImport(authenticatedUserId, reservation.reservationId, true);
+    const { tier, limit, remaining } = reservation;
+    return { version: 1, draft, usage: { tier, limit, remaining } };
+  } catch (error) {
+    try {
+      await finishRecipePhotoImport(authenticatedUserId, reservation.reservationId, false);
+    } catch {
+      // DB障害やプロセス中断時の予約も2分後には利用枠から外れる。
+      console.error("recipe_photo_import_quota_release_failed");
+    }
+    throw error;
+  }
 }
 
 export function recipePhotoFailure(error: unknown, headers: HeadersInit) {

@@ -23,7 +23,7 @@ export function mobileJsonError(error: string, status: number, origin: string | 
   return Response.json({ error }, { status, headers: mobileResponseHeaders(origin) });
 }
 
-export async function authorizeMobileRequest(request: Request, origin: string | null) {
+export async function authorizeMobileRequest(request: Request, origin: string | null, options: { requireFamilyAccess?: boolean } = {}) {
   const bearer = request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9._~-]{16,4096})$/);
   if (!bearer) return mobileJsonError("unauthenticated", 401, origin);
 
@@ -34,6 +34,11 @@ export async function authorizeMobileRequest(request: Request, origin: string | 
   const { data: profile, error: profileError } = await supabase.from("profiles")
     .select("household_id").eq("id", user.id).single();
   if (profileError || !profile?.household_id) return mobileJsonError("household_unavailable", 403, origin);
+
+  if (options.requireFamilyAccess === false) {
+    registerMobileContext(supabase, { user, householdId: profile.household_id, subscription: null });
+    return { supabase, accessToken: bearer[1], userId: user.id, householdId: profile.household_id };
+  }
 
   const [{ data: subscription, error: subscriptionError }, { data: firstMember, error: firstMemberError }] = await Promise.all([
     supabase.from("household_billing_access").select("status,current_period_end")

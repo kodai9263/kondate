@@ -16,6 +16,8 @@ import { PhotoImportError } from "@/lib/recipes/photoImport";
 
 const userId = "10000000-0000-4000-8000-000000000071";
 const householdId = "20000000-0000-4000-8000-000000000071";
+const reservationId = "40000000-0000-4000-8000-000000000071";
+const reservation = { reservationId, tier: "free", limit: 3, remaining: 2 };
 const photo = "data:image/jpeg;base64,/9j/AA==";
 const draft = { name: "卵焼き", ingredients: "卵 2個", steps: "焼く", servings: 2, cookMinutes: null, proteinSource: "egg", warnings: ["調理時間を確認してください。"] };
 const mobileClient = {};
@@ -45,7 +47,7 @@ beforeEach(() => {
   });
   mocks.getServer.mockResolvedValue({ auth: { getUser: mocks.getUser }, from: mocks.from, rpc: mocks.userRpc });
   mocks.getAdmin.mockReturnValue({ rpc: mocks.adminRpc });
-  mocks.adminRpc.mockResolvedValue({ data: true, error: null });
+  mocks.adminRpc.mockImplementation(async (name: string) => ({ data: name === "reserve_recipe_photo_import_quota" ? reservation : true, error: null }));
   mocks.mobileAuth.mockResolvedValue({ supabase: mobileClient, userId, householdId });
   mocks.mobileContext.mockReturnValue({ user: { id: userId, is_anonymous: false } });
   mocks.extract.mockResolvedValue(draft);
@@ -59,12 +61,13 @@ describe.each([
   it("認証したユーザーの回数を先に予約し、保存せず下書きだけ返す", async () => {
     const result = await post(request(kind));
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ version: 1, draft });
+    expect(await result.json()).toEqual({ version: 1, draft, usage: { tier: "free", limit: 3, remaining: 2 } });
     expect(result.headers.get("cache-control")).toBe("private, no-store");
-    expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
-    expect(mocks.adminRpc).toHaveBeenCalledWith("reserve_recipe_photo_import", { target_user_id: userId });
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(2);
+    expect(mocks.adminRpc).toHaveBeenCalledWith("reserve_recipe_photo_import_quota", { target_user_id: userId });
     expect(mocks.extract).toHaveBeenCalledTimes(1);
-    expect(mocks.extract).toHaveBeenCalledWith(photo);
+    expect(mocks.extract).toHaveBeenCalledWith(photo, expect.any(AbortSignal));
+    expect(mocks.adminRpc).toHaveBeenLastCalledWith("finish_recipe_photo_import_quota", { target_user_id: userId, reservation_id: reservationId, succeeded: true });
     expect(mocks.adminRpc.mock.invocationCallOrder[0]).toBeLessThan(mocks.extract.mock.invocationCallOrder[0]);
     expect(mocks.userRpc).not.toHaveBeenCalled();
   });
@@ -88,7 +91,7 @@ describe.each([
   });
 
   it("家族の利用権限がない場合は解析前に拒否する", async () => {
-    mocks.firstMember.mockResolvedValue({ data: { id: "other-user" }, error: null });
+    mocks.profile.mockResolvedValue({ data: { household_id: null }, error: null });
     mocks.mobileAuth.mockResolvedValue(Response.json({ error: "family_access_required" }, { status: 403 }));
     const result = await post(request(kind));
     expect(result.status).toBe(403);
@@ -143,23 +146,24 @@ describe.each([
     expect(mocks.extract).not.toHaveBeenCalled();
   });
 
-  it("1日上限到達後はAIを呼ばない", async () => {
-    mocks.adminRpc.mockResolvedValue({ data: false, error: null });
+  it.each(["photo_import_free_limit", "photo_import_monthly_limit", "photo_import_service_limit"])("上限到達後はAIを呼ばない: %s", async code => {
+    mocks.adminRpc.mockResolvedValue({ data: { error: code }, error: null });
     const result = await post(request(kind));
     expect(result.status).toBe(429);
-    expect(await result.json()).toEqual({ error: "photo_import_limit" });
+    expect(await result.json()).toEqual({ error: code });
     expect(mocks.extract).not.toHaveBeenCalled();
   });
 
   it("回数予約中に期限切れになった場合もAIを呼ばない", async () => {
-    mocks.adminRpc.mockImplementation(async () => {
+    mocks.adminRpc.mockImplementation(async (name: string) => {
+      if (name === "finish_recipe_photo_import_quota") return { data: true, error: null };
       vi.stubEnv("RECIPE_PHOTO_IMPORT_EXPIRES_AT", "2020-01-01T00:00:00Z");
-      return { data: true, error: null };
+      return { data: reservation, error: null };
     });
     const result = await post(request(kind));
     expect(result.status).toBe(503);
     expect(await result.json()).toEqual({ error: "photo_import_unavailable" });
-    expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(2);
     expect(mocks.extract).not.toHaveBeenCalled();
   });
 
@@ -175,14 +179,46 @@ describe.each([
 
   it.each([
     ["photo_import_failed", 502], ["recipe_not_found", 422], ["photo_import_timeout", 504],
-  ])("解析失敗を返し、回数を戻したり自動再試行したりしない: %s", async (code, status) => {
+  ])("解析失敗は回数を返却し、外部AIの自動再試行はしない: %s", async (code, status) => {
     mocks.extract.mockRejectedValue(new PhotoImportError(code as string, status as number));
     const result = await post(request(kind));
     expect(result.status).toBe(status);
     expect(await result.json()).toEqual({ error: code });
-    expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(2);
     expect(mocks.extract).toHaveBeenCalledTimes(1);
+    expect(mocks.adminRpc).toHaveBeenLastCalledWith("finish_recipe_photo_import_quota", { target_user_id: userId, reservation_id: reservationId, succeeded: false });
     expect(mocks.userRpc).not.toHaveBeenCalled();
+  });
+
+
+  it("成功回数の確定に失敗したら下書きを返さず予約を補償する", async () => {
+    mocks.adminRpc.mockImplementation(async (name: string, args: { succeeded?: boolean }) => ({
+      data: name === "reserve_recipe_photo_import_quota" ? reservation : args.succeeded ? null : true,
+      error: args.succeeded ? { message: "internal database failure" } : null,
+    }));
+    const result = await post(request(kind));
+    expect(result.status).toBe(503);
+    expect(mocks.adminRpc).toHaveBeenLastCalledWith("finish_recipe_photo_import_quota", { target_user_id: userId, reservation_id: reservationId, succeeded: false });
+  });
+
+  it("中止された要求はAIを呼ばず予約を返す", async () => {
+    const controller = new AbortController();
+    const req = new Request(request(kind), { signal: controller.signal });
+    controller.abort();
+    expect((await post(req)).status).toBe(502);
+    expect(mocks.extract).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).toHaveBeenLastCalledWith("finish_recipe_photo_import_quota", { target_user_id: userId, reservation_id: reservationId, succeeded: false });
+  });
+
+  it("返却DB障害でも内部情報を返さず元の読み取り失敗を伝える", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.extract.mockRejectedValue(new PhotoImportError("recipe_not_found", 422));
+    mocks.adminRpc.mockImplementation(async (name: string) => ({ data: name === "reserve_recipe_photo_import_quota" ? reservation : null, error: null }));
+    const result = await post(request(kind));
+    expect(result.status).toBe(422);
+    expect(await result.json()).toEqual({ error: "recipe_not_found" });
+    expect(log).toHaveBeenCalledWith("recipe_photo_import_quota_release_failed");
+    log.mockRestore();
   });
 
   it("予期しない例外の本文をレスポンスに出さない", async () => {
@@ -194,6 +230,14 @@ describe.each([
 });
 
 describe("Originと認証コンテキスト", () => {
+  it("未課金の家族メンバーも初回枠を利用し、残数はDBで判定する", async () => {
+    mocks.firstMember.mockResolvedValue({ data: { id: "another-user" }, error: null });
+    expect((await webPost(request("web"))).status).toBe(200);
+    expect(mocks.subscription).not.toHaveBeenCalled();
+    expect((await mobilePost(request("mobile"))).status).toBe(200);
+    expect(mocks.mobileAuth).toHaveBeenCalledWith(expect.any(Request), "capacitor://localhost", { requireFamilyAccess: false });
+  });
+
   it("Webは別originとoriginなしのCookieリクエストを拒否する", async () => {
     for (const origin of ["https://evil.test", ""]) {
       const result = await webPost(request("web", { image: photo }, { Origin: origin }));

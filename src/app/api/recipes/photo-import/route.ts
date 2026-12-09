@@ -1,5 +1,4 @@
 import { sameOriginRequest } from "@/lib/auth/requestOrigin";
-import { canAccessHousehold } from "@/lib/billing/entitlements";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { PhotoImportError } from "@/lib/recipes/photoImport";
 import { createRecipePhotoDraft, recipePhotoFailure } from "@/lib/recipes/photoImportRequest";
@@ -19,17 +18,6 @@ async function authorizePhotoImport() {
     if (profileError) throw new PhotoImportError("photo_import_unavailable", 503);
     if (!profile?.household_id) throw new PhotoImportError("family_access_required", 403);
 
-    const [{ data: subscription, error: subscriptionError }, { data: firstMember, error: firstMemberError }] = await Promise.all([
-      supabase.from("household_billing_access").select("status,current_period_end")
-        .eq("household_id", profile.household_id).maybeSingle(),
-      supabase.from("profiles").select("id").eq("household_id", profile.household_id)
-        .order("created_at", { ascending: true }).limit(1).maybeSingle(),
-    ]);
-    if (subscriptionError || firstMemberError || !firstMember) throw new PhotoImportError("photo_import_unavailable", 503);
-    if (!canAccessHousehold({ userId: user.id, firstMemberId: firstMember.id,
-      status: subscription?.status, currentPeriodEnd: subscription?.current_period_end })) {
-      throw new PhotoImportError("family_access_required", 403);
-    }
     return user.id;
   } catch (error) {
     if (error instanceof PhotoImportError) throw error;
