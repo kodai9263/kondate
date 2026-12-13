@@ -10,9 +10,11 @@ const valid = {
   environment: "Production", purchaseDate: now - 1000, expiresDate: now + 3600000, signedDate: now,
 };
 describe("Appleの検証済み購入情報", () => {
-  it("商品を家族プランに対応付ける", () => {
+  it("個人・家族の月額と年額の商品をプランに対応付ける", () => {
     expect(normalizeAppleTransaction(valid, now)).toMatchObject({ plan_id: "family_monthly", revoked_at: null, is_upgraded: false });
     expect(normalizeAppleTransaction({ ...valid, productId: "app.kyounogohan.mobile.family.yearly" }, now).plan_id).toBe("family_yearly");
+    expect(normalizeAppleTransaction({ ...valid, productId: "app.kyounogohan.mobile.individual.monthly" }, now).plan_id).toBe("individual_monthly");
+    expect(normalizeAppleTransaction({ ...valid, productId: "app.kyounogohan.mobile.individual.yearly" }, now).plan_id).toBe("individual_yearly");
   });
   it.each([
     { bundleId: "other.app" }, { productId: "unexpected" }, { productId: "toString" }, { subscriptionGroupIdentifier: "other" },

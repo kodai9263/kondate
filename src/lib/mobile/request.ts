@@ -1,5 +1,5 @@
 import { registerMobileContext } from "./context";
-import { canAccessHousehold } from "@/lib/billing/entitlements";
+import { getHouseholdAccess } from "@/lib/billing/access";
 import { createMobileRequestClient } from "@/lib/supabase/mobile";
 
 export const mobileNoStore = { "Cache-Control": "private, no-store", Vary: "Origin" };
@@ -15,7 +15,7 @@ export function mobileOrigin(request: Request) {
 export function mobileResponseHeaders(origin: string | null) {
   return {
     ...mobileNoStore,
-    ...(origin ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization, Content-Type" } : {}),
+    ...(origin ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Kondate-Billing-Version" } : {}),
   };
 }
 
@@ -36,21 +36,16 @@ export async function authorizeMobileRequest(request: Request, origin: string | 
   if (profileError || !profile?.household_id) return mobileJsonError("household_unavailable", 403, origin);
 
   if (options.requireFamilyAccess === false) {
-    registerMobileContext(supabase, { user, householdId: profile.household_id, subscription: null });
+    registerMobileContext(supabase, { user, householdId: profile.household_id, access: null });
     return { supabase, accessToken: bearer[1], userId: user.id, householdId: profile.household_id };
   }
 
-  const [{ data: subscription, error: subscriptionError }, { data: firstMember, error: firstMemberError }] = await Promise.all([
-    supabase.from("household_billing_access").select("status,current_period_end")
-      .eq("household_id", profile.household_id).maybeSingle(),
-    supabase.from("profiles").select("id").eq("household_id", profile.household_id)
-      .order("created_at", { ascending: true }).limit(1).maybeSingle(),
-  ]);
-  if (subscriptionError || firstMemberError || !firstMember) return mobileJsonError("household_unavailable", 503, origin);
-  if (!canAccessHousehold({ userId: user.id, firstMemberId: firstMember.id,
-    status: subscription?.status, currentPeriodEnd: subscription?.current_period_end })) {
+  let access;
+  try { access = await getHouseholdAccess(supabase); }
+  catch { return mobileJsonError("household_unavailable", 503, origin); }
+  if (!access.canAccess) {
     return mobileJsonError("family_access_required", 403, origin);
   }
-  registerMobileContext(supabase, { user, householdId: profile.household_id, subscription });
+  registerMobileContext(supabase, { user, householdId: profile.household_id, access });
   return { supabase, accessToken: bearer[1], userId: user.id, householdId: profile.household_id };
 }

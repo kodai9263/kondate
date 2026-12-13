@@ -1,9 +1,16 @@
 import type { StoreProduct, StoreTransaction } from "./purchases";
 
 const japanPrices: Record<string, string> = {
+  "app.kyounogohan.mobile.individual.monthly": "300円",
+  "app.kyounogohan.mobile.individual.yearly": "3,000円",
   "app.kyounogohan.mobile.family.monthly": "480円",
   "app.kyounogohan.mobile.family.yearly": "4,800円",
 };
+export function planName(planId: string) {
+  if (planId.startsWith("individual_")) return "個人プラン";
+  if (planId.startsWith("family_")) return "家族プラン";
+  return "無料プラン";
+}
 export function productPresentation(product: StoreProduct) {
   const japaneseStore = product.storefront === "JPN";
   const japaneseTest = product.testEnvironment === true && (japaneseStore || product.deviceRegion === "JP");

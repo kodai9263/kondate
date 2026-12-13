@@ -28,9 +28,11 @@ end;
 $$;
 
 insert into auth.users (id, email) values (:'owner', 'owner@example.test'), (:'outsider', 'other@example.test');
+-- このスイートは無料体験後の契約による共有を検証する。
+update household_free_trials set started_at=now()-interval '720 hours',expires_at=now();
 select household_id as owner_home from profiles where id = :'owner' \gset
 select household_id as other_home from profiles where id = :'outsider' \gset
-update household_subscriptions set status = 'active' where household_id = :'owner_home';
+update household_subscriptions set plan_id = 'family_monthly', status = 'active' where household_id = :'owner_home';
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'owner', false);
@@ -75,7 +77,7 @@ select pg_temp.check_true((select count(*) = 0 from household_invites), '匿名�
 select pg_temp.expect_error(format('insert into household_invites (household_id, created_by) values (%L, %L)', :'owner_home', :'guest'), 'row-level security');
 select pg_temp.expect_error(format('select revoke_household_invite(%L)', :'invite_id'), 'registered account required');
 select pg_temp.expect_error(format('select join_household_invite(%L, %L)', :'outsider', :'pending_token'), 'permission denied');
-select pg_temp.expect_error(format('update profiles set household_id = %L where id = %L', :'other_home', :'guest'), 'household_id cannot be changed directly');
+select pg_temp.expect_error(format('update profiles set household_id = %L where id = %L', :'other_home', :'guest'), 'permission denied');
 select set_config('realtime.topic', 'shopping-list:' || :'list_id' || ':member:' || :'guest', false);
 select pg_temp.check_true((select count(*) = 1 from realtime.messages), '自分用の家族通知を購読できる');
 select set_config('realtime.topic', 'shopping-list:' || :'list_id' || ':member:' || :'owner', false);
@@ -115,7 +117,7 @@ select set_config('request.jwt.claim.is_anonymous', 'true', false);
 select pg_temp.check_true((select count(*) = 0 from shopping_items where id = :'item_id'), '既存セッションでも解除後の買い物は読めない');
 select pg_temp.check_true((select count(*) = 0 from task_states where plan_entry_id = :'plan_id'), '既存セッションでも解除後のタスクは読めない');
 select pg_temp.expect_error(format('select set_manual_shopping_item_checked(%L, true)', :'item_id'), 'shopping_item_not_found');
-select pg_temp.expect_error(format('select set_task_checked(%L, %L, true)', :'plan_id', :'step_id'), 'task_not_found');
+select pg_temp.expect_error(format('select set_task_checked(%L, %L, true)', :'plan_id', :'step_id'), 'paid_plan_required');
 select pg_temp.expect_error(format('select accept_household_invite(%L)', :'token'), 'invite is invalid or revoked');
 select set_config('realtime.topic', 'shopping-list:' || :'list_id' || ':member:' || :'guest', false);
 select pg_temp.check_true((select count(*) = 0 from realtime.messages), '解除後は通知の新規購読も拒否');
@@ -138,5 +140,5 @@ values (:'owner_home', :'owner') returning invite_token as unpaid_token \gset
 update household_subscriptions set status = 'free' where household_id = :'owner_home';
 select pg_temp.expect_error(format('insert into auth.users (id, is_anonymous, raw_user_meta_data) values (%L, true, %L)', :'second_guest', jsonb_build_object('family_invite_token', :'unpaid_token')), 'family subscription required');
 select pg_temp.check_true((select count(*) = 0 from get_household_invite(:'unpaid_token')), '家族プラン終了後は未使用リンクを表示しない');
-update household_subscriptions set status = 'active' where household_id = :'owner_home';
+update household_subscriptions set plan_id = 'family_monthly', status = 'active' where household_id = :'owner_home';
 select pg_temp.expect_error(format('insert into auth.users (id, is_anonymous, raw_user_meta_data) values (%L, true, %L)', :'second_guest', jsonb_build_object('family_invite_token', :'pending_token')), 'invite is invalid or revoked');

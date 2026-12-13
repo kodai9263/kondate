@@ -13,7 +13,10 @@ export interface FamilyStorePlugin {
 }
 export const FamilyStore = registerPlugin<FamilyStorePlugin>("FamilyStore");
 export const purchasesAvailable = () => Capacitor.getPlatform() === "ios";
-export type PurchaseContext = { appAccountToken: string; sandboxEnabled: boolean; active: boolean; provider: "apple" | "stripe" | "none" };
+export type PurchaseContext = {
+  appAccountToken: string; sandboxEnabled: boolean; active: boolean; provider: "apple" | "stripe" | "none";
+  planId: string; canPurchase: boolean; trialActive: boolean; trialExpiresAt: string | null;
+};
 const messages: Record<string, string> = {
   unauthenticated: "ログインの有効期限が切れました。もう一度ログインしてください。",
   registration_required: "購入・復元にはアカウント登録が必要です。",
@@ -29,7 +32,7 @@ async function api(accessToken: string, signedTransaction?: string) {
   const base = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "";
   const response = await fetch(`${base}/api/mobile/v1/billing/apple`, {
     method: signedTransaction ? "POST" : "GET", cache: "no-store",
-    headers: { Authorization: `Bearer ${accessToken}`, ...(signedTransaction ? { "Content-Type": "application/json" } : {}) },
+    headers: { Authorization: `Bearer ${accessToken}`, "X-Kondate-Billing-Version": "2", ...(signedTransaction ? { "Content-Type": "application/json" } : {}) },
     ...(signedTransaction ? { body: JSON.stringify({ signedTransaction }) } : {}),
   });
   const body = await response.json();
@@ -39,6 +42,8 @@ async function api(accessToken: string, signedTransaction?: string) {
 export async function loadPurchaseContext(accessToken: string): Promise<PurchaseContext> {
   const body = await api(accessToken);
   if (typeof body.appAccountToken !== "string" || typeof body.active !== "boolean" || typeof body.sandboxEnabled !== "boolean"
+    || typeof body.planId !== "string" || typeof body.canPurchase !== "boolean" || typeof body.trialActive !== "boolean"
+    || !(body.trialExpiresAt === null || typeof body.trialExpiresAt === "string")
     || !["apple", "stripe", "none"].includes(body.provider)) throw new Error("契約情報を確認できませんでした。");
   return body;
 }

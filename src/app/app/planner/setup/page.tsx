@@ -7,6 +7,7 @@ import { commonAllergens, getCustomAllergies } from "@/lib/family/allergies";
 import { toDateKey, toTokyoCalendarDate } from "@/lib/dates";
 import { configureFirstWeek } from "./actions";
 import { PendingButton } from "@/components/ui/PendingButton";
+import { FreeTrialNotice } from "@/components/features/billing/FreeTrialNotice";
 
 export default async function FirstWeekSetupPage({ searchParams }: { searchParams: Promise<{ recipe?: string; error?: string }> }) {
   const params = await searchParams;
@@ -17,8 +18,9 @@ export default async function FirstWeekSetupPage({ searchParams }: { searchParam
   const start = access.trial?.start_date ?? access.trial?.selected_start ?? toDateKey(toTokyoCalendarDate(new Date()));
   const field = "mt-2 min-h-12 w-full rounded border border-kondate-line bg-white px-3 text-base";
   return <main className="mx-auto max-w-xl px-4 pb-28 pt-6"><Link href="/app/recipes" className="inline-flex min-h-11 items-center text-sm underline">メニューを見る</Link><h1 className="font-mincho mt-4 text-2xl font-bold">まずは人数とアレルギーを確認</h1>
-    <p className="mt-3 text-sm leading-7 text-kondate-muted">{access.paid ? "設定を確認して献立を作ります。" : "登録から14日間、献立と買い物リストを無料で使えます。体験終了後の継続利用は月480円・年4,800円。カード登録なし・自動課金なし。"}</p>
-    {!access.paid ? <p className="mt-3 text-xs leading-6 text-kondate-muted">体験終了後も保存済みの献立は残り、閲覧できます。登録からの14日間は、設定を変更しても延長されません。</p> : null}
+    <p className="mt-3 text-sm leading-7 text-kondate-muted">{access.paid ? "設定を確認して献立を作ります。" : "無料体験で献立と買い物リストを使えます。カード登録は不要です。"}</p>
+    {!access.paid && access.freeTrial ? <FreeTrialNotice expiresAt={access.freeTrial.expires_at} expired={!access.trialActive} /> : null}
+    {!access.paid ? <p className="mt-3 text-xs leading-6 text-kondate-muted">体験終了後も保存済みの献立は残り、閲覧できます。無料体験の期限は、設定を変更しても延長されません。</p> : null}
     {params.error ? <p role="alert" className="mt-4 text-sm text-kondate-alert">{params.error === "invalid" ? "人数・開始日を確認し、アレルギーの確認にチェックしてください。" : "設定を保存できませんでした。再度お試しください。"}</p> : null}
     {recipe ? <p className="mt-4 text-sm">選んだ料理を献立へ引き継ぎます。アレルギー等で候補外の場合は選び直せます。</p> : null}
     <form action={configureFirstWeek} className="mt-6 space-y-5">

@@ -43,23 +43,24 @@ Supabase Authのログイン・新規登録・パスワード再設定と、登�
 - `/app/recipes`, `/app/recipes/new`: メニュー一覧と登録
 - `/demo/planner`: 登録前に試せる月間献立デモ
 - `/account`: プロフィール、家族グループ、契約管理
-- `/pricing`: 無料版・家族プランの比較と申込み
+- `/pricing`: 無料体験・個人プラン・家族プランの比較と申込み
 - `/terms`, `/privacy`, `/legal`: 利用規約、プライバシーポリシー、特定商取引法に基づく表記
 
 ## 課金設計
 
-課金は Stripe Checkout + Customer Portal を使います。カード情報・解約・支払い方法変更は Stripe hosted UI に任せ、アプリ側は `household_subscriptions` に household 単位の購読状態だけを保持します。
+Web課金は Stripe Checkout + Customer Portal、iPhoneはAppleの定期購入を使います。契約状態と購入者を保持し、`get_household_access()` で本人の利用・家族共有・無料体験を分けて判定します。
 
-- 無料: 4週間テンプレート1本、今日画面、献立/買い物プレビュー
-- 家族プラン: 月480円想定。家族共有、買い物同期、チェック保存、季節テンプレート、子ども評価
-- 年払い: 年4,800円想定
+- 無料体験: 新規登録から30日間、カード不要。期間中は家族共有も可能。終了後に本人が申し込むまで課金しない
+- 個人プラン: 月300円・年3,000円。本人の献立・買い物・複数端末同期
+- 家族プラン: 月480円・年4,800円。1契約で家族共有
+- 登録不要の端末内利用は無料・期限なし。既存の14日体験は元の期限を維持
 
-必要な環境変数は [.env.example](/Users/yabekoudai/Documents/家庭向け献立管理アプリ/.env.example) を参照してください。
+必要な環境変数は [.env.example](.env.example)、公開前の設定と確認事項は[料金変更の記録](docs/individual-plans-thirty-day-trial-2026-12-13.md)を参照してください。
 
 ### Stripe連携の流れ
 
 1. Stripe Dashboardで月額/年額のPriceを作成
-2. `STRIPE_PRICE_FAMILY_MONTHLY` / `STRIPE_PRICE_FAMILY_YEARLY` にPrice IDを設定
+2. `STRIPE_PRICE_INDIVIDUAL_MONTHLY` / `STRIPE_PRICE_INDIVIDUAL_YEARLY` と `STRIPE_PRICE_FAMILY_MONTHLY` / `STRIPE_PRICE_FAMILY_YEARLY` にPrice IDを設定
 3. `/api/billing/checkout` でCheckout Sessionを作成
 4. `/api/stripe/webhook` で `checkout.session.completed` と `customer.subscription.*` を受信
 5. `/api/billing/portal` からCustomer Portalへ遷移
@@ -68,7 +69,7 @@ Supabase Authのログイン・新規登録・パスワード再設定と、登�
 
 ### 有料機能の切り方
 
-`src/lib/billing/entitlements.ts` で購読状態から有料機能の有効/無効を判定します。現時点の有料機能キーは次の5つです。
+DBの `get_household_access()` と同じ権限を `src/lib/billing/entitlements.ts` で表示用の機能フラグへ変換します。個人契約の有効状態だけで家族共有を開放しません。主な機能キーは次のとおりです。
 
 - `family_sharing`
 - `shopping_sync`

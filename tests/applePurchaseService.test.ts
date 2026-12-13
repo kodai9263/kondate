@@ -36,4 +36,12 @@ describe("Apple購入の所有者と環境", () => {
     mock.rpc.mockResolvedValue({ error: { message: "unavailable" } });
     await expect(persistAppleTransaction(transaction)).rejects.toThrow("billing_unavailable");
   });
+  it("個人購入も署名済み購入者トークンで本人を照合して保存する", async () => {
+    const individual = { ...transaction, product_id: "app.kyounogohan.mobile.individual.yearly", plan_id: "individual_yearly" as const };
+    await persistAppleTransaction(individual, { userId: "owner", householdId: "home" });
+    expect(mock.rpc).toHaveBeenCalledWith("record_apple_transaction", { tx: individual });
+    mock.rpc.mockClear();
+    await expect(persistAppleTransaction(individual, { userId: "other", householdId: "home" })).rejects.toThrow("purchase_owner_mismatch");
+    expect(mock.rpc).not.toHaveBeenCalled();
+  });
 });

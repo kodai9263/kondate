@@ -12,7 +12,10 @@ type CheckoutButtonProps = {
 const checkoutErrorMessages: Record<string, string> = {
   unauthenticated: "ログインしてからもう一度お試しください。",
   profile_not_found: "家族情報を確認してからもう一度お試しください。",
-  subscription_already_active: "この家族はすでに家族プランを利用しています。",
+  subscription_already_active: "すでに有料プランを利用しています。変更は契約管理から行ってください。",
+  trial_active: "無料体験中です。体験終了後にプランを選んでお申し込みください。",
+  purchase_not_allowed: "このアカウントでは購入できません。契約者に確認してください。",
+  stripe_price_not_configured: "このプランは準備中です。しばらくお待ちください。",
   checkout_failed: "決済画面を開けませんでした。時間をおいてもう一度お試しください。",
 };
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ create: vi.fn(), getUser: vi.fn(), profile: vi.fn(), subscription: vi.fn(), first: vi.fn() }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), getUser: vi.fn(), profile: vi.fn(), subscription: vi.fn(), first: vi.fn(), access: vi.fn() }));
+vi.mock("@/lib/billing/access", () => ({ getHouseholdAccess: mocks.access }));
 vi.mock("@/lib/supabase/mobile", () => ({ createMobileRequestClient: mocks.create }));
 import { authorizeMobileRequest } from "@/lib/mobile/request";
 import { getMobileContext } from "@/lib/mobile/context";
@@ -7,6 +8,7 @@ const user = { id: "photo-user", is_anonymous: false };
 const req = () => new Request("https://app.test/api/mobile/v1/recipes/photo-import", { headers: { Authorization: "Bearer test-access-token-1234" } });
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.access.mockResolvedValue({ canAccess: false });
   mocks.getUser.mockResolvedValue({ data: { user }, error: null });
   mocks.profile.mockResolvedValue({ data: { household_id: "family" }, error: null });
   mocks.subscription.mockResolvedValue({ data: { status: "free", current_period_end: null }, error: null });
@@ -24,6 +26,7 @@ describe("写真の無料枠と既存モバイル認可の分離", () => {
     expect(auth.userId).toBe(user.id);
     expect(getMobileContext(auth.supabase)?.user.id).toBe(user.id);
     expect(mocks.subscription).not.toHaveBeenCalled();
+    expect(mocks.access).not.toHaveBeenCalled();
   });
   it("他のAPIは従来どおり未課金の招待メンバーを拒否する", async () => {
     const auth = await authorizeMobileRequest(req(), null);

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
-  canAccessHousehold: vi.fn(),
+  getHouseholdAccess: vi.fn(),
   getPlannedShopping: vi.fn(),
   getSavedShoppingState: vi.fn(),
   buildSnapshot: vi.fn(),
@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/supabase/mobile", () => ({ createMobileRequestClient: mocks.createClient }));
-vi.mock("@/lib/billing/entitlements", () => ({ canAccessHousehold: mocks.canAccessHousehold }));
+vi.mock("@/lib/billing/access", () => ({ getHouseholdAccess: mocks.getHouseholdAccess }));
 vi.mock("@/lib/shopping/server", () => ({
   getPlannedShopping: mocks.getPlannedShopping,
   getSavedShoppingState: mocks.getSavedShoppingState,
@@ -65,7 +65,7 @@ function fakeClient() {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.createClient.mockReturnValue(fakeClient());
-  mocks.canAccessHousehold.mockReturnValue(true);
+  mocks.getHouseholdAccess.mockResolvedValue({ canAccess: true, canPlan: true, hasPaidPlan: true });
   mocks.getPlannedShopping.mockResolvedValue({ householdId: "household-1",
     period: { storageWeekStart: check.weekStart, start: check.rangeStart, end: check.rangeEnd, mode: check.periodMode },
     groups: [{ category: "肉", items: [check.item] }],
@@ -92,7 +92,7 @@ describe("スマホ向け買い物API", () => {
   });
 
   it("家族利用権がない場合は買い物データを返さない", async () => {
-    mocks.canAccessHousehold.mockReturnValue(false);
+    mocks.getHouseholdAccess.mockResolvedValue({ canAccess: false, canPlan: false, hasPaidPlan: false });
     const response = await GET(request("capacitor://localhost", `Bearer ${token}`));
     expect(response.status).toBe(403);
     expect(mocks.getPlannedShopping).not.toHaveBeenCalled();
@@ -118,7 +118,7 @@ describe("スマホ向け買い物API", () => {
 
   it("未認証や家族利用権のない利用者のチェックを保存しない", async () => {
     expect((await PATCH(patchRequest(check, "invalid"))).status).toBe(401);
-    mocks.canAccessHousehold.mockReturnValue(false);
+    mocks.getHouseholdAccess.mockResolvedValue({ canAccess: false, canPlan: false, hasPaidPlan: false });
     expect((await PATCH(patchRequest())).status).toBe(403);
     expect(mocks.rpc).not.toHaveBeenCalled();
   });

@@ -1,3 +1,5 @@
+import type { HouseholdAccess } from "./access";
+
 export const premiumFeatureKeys = [
   "family_sharing",
   "shopping_sync",
@@ -18,18 +20,14 @@ export function isActiveSubscriptionStatus(status: string, currentPeriodEnd?: st
   return new Date(currentPeriodEnd).getTime() > Date.now();
 }
 
-export function getEntitlements(input: { status: string; currentPeriodEnd?: string | null }): Record<PremiumFeatureKey, boolean> {
-  const active = isActiveSubscriptionStatus(input.status, input.currentPeriodEnd);
+export function getEntitlements(input: Pick<HouseholdAccess, "canAccess" | "canPlan" | "canShare">): Record<PremiumFeatureKey, boolean> {
   return premiumFeatureKeys.reduce(
     (acc, key) => {
-      acc[key] = key === "unlimited_custom_recipes" || active;
+      if (key === "family_sharing") acc[key] = input.canAccess && input.canShare;
+      else if (key === "unlimited_custom_recipes") acc[key] = input.canAccess;
+      else acc[key] = input.canAccess && input.canPlan;
       return acc;
     },
     {} as Record<PremiumFeatureKey, boolean>,
   );
-}
-
-export function canAccessHousehold(input: { userId: string; firstMemberId?: string | null; status?: string | null; currentPeriodEnd?: string | null }): boolean {
-  if (input.status && isActiveSubscriptionStatus(input.status, input.currentPeriodEnd)) return true;
-  return !input.firstMemberId || input.firstMemberId === input.userId;
 }

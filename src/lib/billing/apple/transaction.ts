@@ -1,6 +1,8 @@
 import type { JWSTransactionDecodedPayload } from "@apple/app-store-server-library";
 
 export const appleProducts = {
+  "app.kyounogohan.mobile.individual.monthly": "individual_monthly",
+  "app.kyounogohan.mobile.individual.yearly": "individual_yearly",
   "app.kyounogohan.mobile.family.monthly": "family_monthly",
   "app.kyounogohan.mobile.family.yearly": "family_yearly",
 } as const;

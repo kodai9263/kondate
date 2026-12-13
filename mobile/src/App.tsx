@@ -18,6 +18,7 @@ import { clearShoppingCache, loadShoppingCache, saveShoppingCache } from "./shop
 import { ShoppingMutationQueue, type ShoppingChange } from "./shoppingQueue";
 import { loadToday, type TodaySnapshot } from "./today";
 import { loadAccountPreview, type AccountPreview } from "./account";
+import { planName } from "./purchasePresentation";
 import { createFamilyInvite, loadFamilyInvites, revokeFamilyInvite, type FamilyInvite } from "./invites";
 import { loadFamilySize, saveFamilySize, type FamilySizeSettings } from "./familySize";
 import { checkAccountDeletion, requestAccountDeletion, type DeletionStatus } from "./deletion";
@@ -695,6 +696,7 @@ export function App() {
             <input id="password-confirmation" type="password" autoComplete="new-password" minLength={8} maxLength={128}
               value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} required />
             <p className="hint">同じパスワードをもう一度入力してください。</p></>}
+          {authMode === "signup" && <p className="hint">登録から30日間、献立・買い物・家族共有を無料で試せます。カード登録・自動課金はありません。</p>}
           <button className="primary-button" type="submit" disabled={busy}>{busy ? "確認中…" :
             authMode === "signup" ? "登録する" : authMode === "reset" ? "再設定メールを送る" : "ログイン"}</button>
         </form>
@@ -729,17 +731,17 @@ export function App() {
             <p className="read-only-note">通知は端末の状況により遅れる場合があります。ログアウトすると予約は解除されます。</p>
           </> : <p className="read-only-note">通知はスマホアプリで設定できます。</p>}
           <section className="account-card">
-            <h2>家族と契約</h2>
+            <h2>アカウントと契約</h2>
             {!online && <p className="read-only-note">契約と家族の情報は、接続しているときに確認できます。</p>}
             {online && accountError && <p className="error-message" role="alert">{accountError}</p>}
             {online && !accountPreview && !accountError && <p className="read-only-note" role="status">アカウント情報を確認中…</p>}
             {online && accountPreview && <>
               <p>{accountPreview.account.displayName}さんの家族アカウント：{accountPreview.household.memberCount}人</p>
-              <p>{accountPreview.subscription.active ? "家族プランを利用中" : "無料プラン"}</p>
+              <p>{accountPreview.subscription.active ? `${planName(accountPreview.access.planId)}を利用中` : accountPreview.access.trialActive ? "無料体験中" : "無料プラン"}</p>
               {accountPreview.subscription.provider === "stripe" && <p className="read-only-note">契約はWeb版から管理できます。</p>}
             </>}
           </section>
-          {accountPreview && <ApplePurchaseCard purchase={purchase} active={accountPreview.subscription.active} anonymous={accountPreview.account.isAnonymous} online={online} />}
+          {accountPreview && <ApplePurchaseCard purchase={purchase} active={accountPreview.subscription.active} access={accountPreview.access} anonymous={accountPreview.account.isAnonymous} online={online} />}
           <section className="account-card">
             <h2>家族の人数</h2>
             <p>献立と買い物の分量計算に使います。</p>
@@ -761,14 +763,14 @@ export function App() {
           {online && accountPreview && !accountPreview.account.isAnonymous && <section className="account-card">
             <h2>家族を招待</h2>
             <p>招待リンクを家族に送ると、同じ献立と買い物リストを使えます。</p>
-            {!accountPreview.subscription.active && <p className="read-only-note">招待リンクの作成には家族プランが必要です。</p>}
-            {accountPreview.subscription.active && <button className="primary-button" type="button"
+            {!accountPreview.access.canShare && <p className="read-only-note">家族の招待・共有には家族プランが必要です。個人プランを利用中の場合は、契約管理でプランを変更できます。</p>}
+            {accountPreview.access.canShare && <button className="primary-button" type="button"
               disabled={!online || inviteBusy} onClick={() => void createInvite()}>{inviteBusy ? "作成中…" : "招待リンクを作る"}</button>}
             {inviteError && <p className="error-message" role="alert">{inviteError}</p>}
             {familyInvites.map((invite) => <div className="invite-entry" key={invite.id}>
               <p>有効期限：{new Date(invite.expiresAt).toLocaleString("ja-JP")}</p>
               <input type="text" readOnly aria-label="家族への招待リンク" value={invite.url} onFocus={(event) => event.target.select()} />
-              <button type="button" onClick={() => void shareInvite(invite)}>共有する</button>
+              {accountPreview.access.canShare && <button type="button" onClick={() => void shareInvite(invite)}>共有する</button>}
               <button type="button" disabled={inviteBusy} onClick={() => void revokeInvite(invite)}>リンクを解除</button>
             </div>)}
           </section>}
@@ -776,7 +778,7 @@ export function App() {
             <h2>退会</h2>
             <p>アカウントとあなたのプロフィールを削除します。元に戻せません。</p>
             {accountPreview && <p>{accountPreview.household.lastMember ? "家族の最後の一人のため、共有していた献立と買い物も削除します。" : "ほかの家族の献立と買い物は残し、あなたの操作履歴から名前を外します。"}</p>}
-            {accountPreview?.subscription.provider === "apple" && <><p>退会してもAppleの定期購入は自動解約されません。先にAppleの契約管理で解約してください。退会すると、この購入による家族プランの利用も終了します。</p>{Capacitor.getPlatform() === "ios" && <button type="button" className="purchase-secondary" onClick={() => void purchase.manage()}>Appleの契約を管理</button>}</>}
+            {accountPreview?.subscription.provider === "apple" && <><p>退会してもAppleの定期購入は自動解約されません。先にAppleの契約管理で解約してください。退会すると、この購入による有料プランの利用も終了します。</p>{Capacitor.getPlatform() === "ios" && <button type="button" className="purchase-secondary" onClick={() => void purchase.manage()}>Appleの契約を管理</button>}</>}
             <p>あなたが登録した写真は削除します。不正な再利用を防ぐため、個人情報との関連を外した購入識別子を保持します。</p>
             {accountPreview?.subscription.provider === "stripe" && <p>退会しても定期購入は自動解約されません。契約元で別途解約してください。</p>}
             {!accountPreview?.deletionAvailable ? <p className="read-only-note">退会受付は準備中です。</p> : <>

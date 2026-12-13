@@ -21,4 +21,4 @@ done
   exit 1
 }
 cat "$shopping_test_dir/assertions.log"
-printf '14日間無料体験DB検証完了。ログ: %s\n' "$shopping_test_dir"
+printf '30日間無料体験DB検証完了。ログ: %s\n' "$shopping_test_dir"

@@ -20,7 +20,7 @@ public class FamilyStorePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "manage", returnType: CAPPluginReturnPromise)
     ]
-    private let ids: Set<String> = ["app.kyounogohan.mobile.family.monthly", "app.kyounogohan.mobile.family.yearly"]
+    private let ids: Set<String> = ["app.kyounogohan.mobile.individual.monthly", "app.kyounogohan.mobile.individual.yearly", "app.kyounogohan.mobile.family.monthly", "app.kyounogohan.mobile.family.yearly"]
     private var observer: Task<Void, Never>?
     private var storefrontObserver: Task<Void, Never>?
 

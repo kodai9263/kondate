@@ -24,7 +24,7 @@ export function ShoppingPageView({ period, groups, warnings, preferences, listId
       <h1 className="font-mincho text-[26px] font-bold">買い物リスト</h1>
       <p className="mt-2 text-lg font-semibold">{formatShoppingPeriod(period.start, period.end)}</p>
       <p className="mt-1.5 text-sm text-kondate-muted">{formatFamilyLabel(preferences)}</p>
-      {fixedPeriod ? <p className="mt-4 text-sm leading-7">登録から14日間の無料体験です。体験終了後の継続利用には家族プランが必要です。</p> : <ShoppingPeriodControls period={period} />}
+      {fixedPeriod ? <p className="mt-4 text-sm leading-7">無料体験中です。体験終了後の継続利用には個人・家族プランが必要です。</p> : <ShoppingPeriodControls period={period} />}
     </header>
     {trialExpiresAt ? <FreeTrialNotice expiresAt={trialExpiresAt} /> : null}
     {warnings.length ? <details className="mt-4 rounded border border-kondate-alert/30 bg-kondate-alertSoft p-3 text-sm leading-7 text-kondate-alert">

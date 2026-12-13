@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getBillingContext } from "@/lib/billing/context";
 import { isActiveSubscriptionStatus } from "@/lib/billing/entitlements";
-import { getPaidPlan } from "@/lib/billing/plans";
+import { getPaidPlan, paidPlanIds } from "@/lib/billing/plans";
 import { getAppUrl, getStripe, isMissingStripeCustomerError } from "@/lib/billing/stripe";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 const checkoutSchema = z.object({
-  planId: z.enum(["family_monthly", "family_yearly"]),
+  planId: z.enum(paidPlanIds),
 });
 
 export async function POST(request: Request) {
@@ -20,8 +20,13 @@ export async function POST(request: Request) {
   try {
     context = await getBillingContext();
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "unauthenticated" }, { status: 401 });
+    const message = error instanceof Error ? error.message : "unauthenticated";
+    return NextResponse.json({ error: message }, { status: message === "unauthenticated" ? 401 : 503 });
   }
+
+  if (context.access.hasPaidPlan) return NextResponse.json({ error: "subscription_already_active" }, { status: 409 });
+  if (context.access.trialActive) return NextResponse.json({ error: "trial_active" }, { status: 403 });
+  if (!context.access.canPurchase) return NextResponse.json({ error: "purchase_not_allowed" }, { status: 403 });
 
   const plan = getPaidPlan(parsed.data.planId);
   const priceId = process.env[plan.stripePriceEnv!];
@@ -42,6 +47,8 @@ export async function POST(request: Request) {
 
   const appUrl = getAppUrl();
   const stripe = getStripe();
+  // 連打や通信再送による、同じ申し込みの重複作成を抑える。
+  const requestWindow = Math.floor(Date.now() / (5 * 60 * 1000));
   const createSession = (customerId?: string | null) =>
     stripe.checkout.sessions.create({
       mode: "subscription",
@@ -60,9 +67,10 @@ export async function POST(request: Request) {
         metadata: {
           household_id: context.householdId,
           plan_id: parsed.data.planId,
+          user_id: context.userId,
         },
       },
-    });
+    }, { idempotencyKey: `checkout:${context.householdId}:${parsed.data.planId}:${requestWindow}:${customerId ? "customer" : "email"}` });
 
   let session;
   try {

@@ -9,7 +9,9 @@ import { commonAllergens, getCustomAllergies, normalizeAllergies } from "@/lib/f
 import { defaultShoppingDay, formatServingLabel, normalizeFamilySize, normalizeShoppingDay, shoppingWeekdays } from "@/lib/family/servings";
 import { submitAppFeedback } from "@/app/feedback/actions";
 import { buildInviteUrl, normalizeInviteToken } from "@/lib/family/invites";
-import { isActiveSubscriptionStatus } from "@/lib/billing/entitlements";
+import { getHouseholdAccess } from "@/lib/billing/access";
+import { billingPlans } from "@/lib/billing/plans";
+import { FreeTrialNotice } from "@/components/features/billing/FreeTrialNotice";
 import { ScrollToAccountTop } from "@/components/features/account/ScrollToAccountTop";
 import { getBreakfastVersions } from "@/lib/breakfast/server";
 import { BreakfastSettings } from "@/components/features/account/BreakfastSettings";
@@ -43,15 +45,19 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   await supabase.rpc("ensure_current_user_household");
   const { data: profile } = await supabase.from("profiles").select("display_name, household_id").eq("id", user.id).single();
   if (!profile) redirect("/login?error=profile");
+  const access = await getHouseholdAccess(supabase);
+  if (!access.canAccess) redirect("/pricing?required=family_access");
 
   const [{ data: household }, { data: subscription }, { data: settings }, { data: invites }, { data: members }] = await Promise.all([
     supabase.from("households").select("name").eq("id", profile.household_id).single(),
-    supabase.from("household_billing_access").select("plan_id, status, current_period_end, cancel_at_period_end, stripe_customer_id, monitor_started_at, provider").eq("household_id", profile.household_id).maybeSingle(),
+    supabase.from("household_billing_access").select("plan_id, status, current_period_end, cancel_at_period_end, stripe_customer_id, monitor_started_at, provider, billing_user_id").eq("household_id", profile.household_id).maybeSingle(),
     supabase.from("household_settings").select("adult_count, child_count, shopping_day, allergies, breakfast_choices").eq("household_id", profile.household_id).maybeSingle(),
     supabase.from("household_invites").select("id, invite_token, expires_at, accepted_at, accepted_by").eq("household_id", profile.household_id).eq("created_by", user.id).is("revoked_at", null).or(`accepted_at.not.is.null,expires_at.gt.${new Date().toISOString()}`).order("created_at", { ascending: false }),
     supabase.from("profiles").select("id, display_name, created_at").eq("household_id", profile.household_id).order("created_at", { ascending: true }),
   ]);
-  const paid = subscription ? isActiveSubscriptionStatus(subscription.status, subscription.current_period_end) : false;
+  const paid = access.hasPaidPlan;
+  const planName = billingPlans.find((plan) => plan.id === access.planId)?.name ?? "有料プラン";
+  const canManageSubscription = !subscription?.billing_user_id || subscription.billing_user_id === user.id;
   const hasStripeCustomer = Boolean(subscription?.stripe_customer_id);
   const isMonitorTrial = paid && Boolean(subscription?.monitor_started_at) && !hasStripeCustomer;
   const familySize = normalizeFamilySize(settings ? { adultCount: settings.adult_count, childCount: settings.child_count } : null);
@@ -97,13 +103,14 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <BreakfastSettings initialVersion={breakfastState.versions.at(-1)} loadError={breakfastState.error} />
 
       <section className="mt-4 rounded border border-kondate-line bg-white p-5">
-        <div className="flex items-start justify-between gap-3"><div><p className="flex items-center gap-2 font-semibold">契約プラン</p><p className="mt-1 text-sm text-kondate-muted">{isMonitorTrial ? "家族プランの無料モニター" : paid ? "家族プランを利用中" : "無料プラン"}</p></div><span className="shrink-0 rounded-sm border border-kondate-line px-2 py-0.5 text-xs text-kondate-muted">{isMonitorTrial ? "モニター" : paid ? "有効" : "無料"}</span></div>
-        {user.is_anonymous ? <p className="mt-4 text-sm text-kondate-muted">契約の管理は、招待した家族に確認してください。</p> : paid ? subscription?.provider === "apple" ? <p className="mt-4 text-sm text-kondate-muted">Appleで購入した家族プランです。iPhoneアプリの設定から契約を管理できます。</p> : hasStripeCustomer ? <div className="mt-4"><PortalButton /></div> : <p className="mt-4 rounded bg-kondate-bg p-3 text-sm leading-6 text-kondate-muted">{isMonitorTrial ? `14日間は家族プランの全機能を無料で利用できます。${subscription?.current_period_end ? `終了予定: ${new Date(subscription.current_period_end).toLocaleDateString("ja-JP")}` : ""} 終了後は自動課金されず、無料プランへ戻ります。` : "運営者用PROのため、料金は発生していません。"}</p> : <Link href="/pricing" className={buttonClass({ variant: "secondary", className: "mt-4 w-full border-kondate-accent text-kondate-accent hover:border-kondate-accentDark hover:text-kondate-accentDark" })}>家族プランを見る</Link>}
+        <div className="flex items-start justify-between gap-3"><div><p className="flex items-center gap-2 font-semibold">契約プラン</p><p className="mt-1 text-sm text-kondate-muted">{isMonitorTrial ? "家族プランの無料モニター" : paid ? `${planName}を利用中` : "無料プラン"}</p></div><span className="shrink-0 rounded-sm border border-kondate-line px-2 py-0.5 text-xs text-kondate-muted">{isMonitorTrial ? "モニター" : paid ? "有効" : "無料"}</span></div>
+        {!paid && access.trialExpiresAt ? <FreeTrialNotice expiresAt={access.trialExpiresAt} expired={!access.trialActive} /> : null}
+        {user.is_anonymous || !canManageSubscription ? <p className="mt-4 text-sm text-kondate-muted">契約の管理は、契約した家族に確認してください。</p> : paid ? subscription?.provider === "apple" ? <p className="mt-4 text-sm text-kondate-muted">Appleで購入したプランです。iPhoneアプリの設定から契約を管理できます。</p> : hasStripeCustomer ? <div className="mt-4"><PortalButton /></div> : <p className="mt-4 rounded bg-kondate-bg p-3 text-sm leading-6 text-kondate-muted">{isMonitorTrial ? `14日間は家族プランの全機能を無料で利用できます。${subscription?.current_period_end ? `終了予定: ${new Date(subscription.current_period_end).toLocaleDateString("ja-JP")}` : ""} 終了後は自動課金されず、無料プランへ戻ります。` : "運営者用PROのため、料金は発生していません。"}</p> : <Link href="/pricing" className={buttonClass({ variant: "secondary", className: "mt-4 w-full border-kondate-accent text-kondate-accent hover:border-kondate-accentDark hover:text-kondate-accentDark" })}>個人・家族プランを見る</Link>}
       </section>
 
       <section className="mt-4 rounded border border-kondate-line bg-white p-5">
         <div className="flex items-start justify-between gap-3"><p className="font-semibold">家族共有</p><span className="shrink-0 rounded-sm border border-kondate-line px-2 py-0.5 text-xs text-kondate-muted">家族プラン</span></div>
-        <p className="mt-2 text-sm leading-6 text-kondate-muted">招待された家族は、登録なしで参加できます。招待リンクは7日間有効・1人につき1つです。参加後は、家族プラン利用中に献立・買い物・設定を共有できます。</p>
+        <p className="mt-2 text-sm leading-6 text-kondate-muted">招待された家族は、登録なしで参加できます。招待リンクは7日間有効・1人につき1つです。参加後は、家族プランまたは30日間の無料体験中に献立・買い物・設定を共有できます。</p>
         <div className="mt-4 rounded border border-kondate-line bg-kondate-bg p-3">
           <p className="text-xs font-semibold text-kondate-muted">参加済みメンバー</p>
           <div className="mt-3 space-y-2">
@@ -117,7 +124,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </div>
         </div>
         {pendingInvites.length ? <div className="mt-4 space-y-2">{pendingInvites.map((invite) => <div key={invite.invite_token} className="rounded border border-kondate-line p-3">{invite.invite_token === createdInviteToken ? <p className="mb-2 text-xs font-semibold text-kondate-muted">作成した招待リンク</p> : null}<InviteLinkField url={buildInviteUrl(invite.invite_token)} /><p className="mt-1 text-xs text-kondate-muted">期限: {new Date(invite.expires_at).toLocaleDateString("ja-JP")}</p><RevokeInviteButton inviteId={invite.id} /></div>)}</div> : null}
-        {user.is_anonymous ? <p className="mt-4 text-sm text-kondate-muted">ほかの家族を招待するときは、招待してくれた家族にリンクの発行をお願いしてください。</p> : paid ? <form action={createFamilyInvite} className="mt-4"><Button type="submit" variant="ink" fullWidth><Link2 size={18} aria-hidden="true" />招待リンクを作成</Button></form> : <Link href="/pricing?required=family_sharing" className={buttonClass({ variant: "ink", className: "mt-4 w-full" })}><CreditCard size={18} aria-hidden="true" />家族プランで招待する</Link>}
+        {user.is_anonymous ? <p className="mt-4 text-sm text-kondate-muted">ほかの家族を招待するときは、招待してくれた家族にリンクの発行をお願いしてください。</p> : access.canShare ? <form action={createFamilyInvite} className="mt-4"><Button type="submit" variant="ink" fullWidth><Link2 size={18} aria-hidden="true" />招待リンクを作成</Button></form> : <Link href="/pricing?required=family_sharing" className={buttonClass({ variant: "ink", className: "mt-4 w-full" })}><CreditCard size={18} aria-hidden="true" />家族プランで招待する</Link>}
       </section>
 
       <section className="mt-4 rounded border border-kondate-line bg-white p-5">
