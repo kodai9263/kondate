@@ -22,6 +22,13 @@ describe("料金と無料体験の案内", () => {
     expect(html).toContain("年払いで申し込む");
     expect(html).toContain("月払いで申し込む");
   });
+  it.each([true, false])("契約中は切替を案内せず管理権限に合う確認先を表示する（管理可能=%s）", canManageSubscription => {
+    const html = renderToStaticMarkup(<PricingSection isAuthenticated currentPlanId="family_monthly" canManageSubscription={canManageSubscription} />);
+    expect(html).toContain(canManageSubscription ? "契約内容は契約管理で確認" : "契約内容は契約者に確認");
+    expect(html).not.toContain("プラン変更");
+    expect(html).not.toContain("年払いで申し込む");
+    expect(html).not.toContain("月払いで申し込む");
+  });
   it("外部商品を設定するまでは申し込みを表示しない", () => {
     const html = renderToStaticMarkup(<PricingSection isAuthenticated canPurchase availablePlanIds={[]} />);
     expect(html).toContain("準備中");
