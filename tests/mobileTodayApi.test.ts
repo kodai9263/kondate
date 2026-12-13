@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  createClient: vi.fn(), canAccessHousehold: vi.fn(),
+  createClient: vi.fn(), getHouseholdAccess: vi.fn(),
   planningAccess: vi.fn(),
   getHouseholdPlannerContext: vi.fn(), getBreakfastVersions: vi.fn(),
   findTodayPlan: vi.fn(), resolveMonthlyDinnerPlan: vi.fn(), dailyRows: [] as Record<string, unknown>[],
@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase/mobile", () => ({ createMobileRequestClient: mocks.createClient }));
 vi.mock("@/lib/billing/firstWeek.server", () => ({ getFirstWeekAccess: mocks.planningAccess }));
-vi.mock("@/lib/billing/entitlements", () => ({ canAccessHousehold: mocks.canAccessHousehold }));
+vi.mock("@/lib/billing/access", () => ({ getHouseholdAccess: mocks.getHouseholdAccess }));
 vi.mock("@/lib/nutrition/server", () => ({ getHouseholdPlannerContext: mocks.getHouseholdPlannerContext }));
 vi.mock("@/lib/breakfast/server", () => ({ getBreakfastVersions: mocks.getBreakfastVersions }));
 vi.mock("@/lib/services/planService", () => ({ findTodayPlan: mocks.findTodayPlan }));
@@ -46,7 +46,7 @@ beforeEach(() => {
   mocks.dailyRows = [];
   mocks.planningAccess.mockResolvedValue({ paid: true, canPlan: true, trial: null });
   mocks.createClient.mockReturnValue(fakeClient());
-  mocks.canAccessHousehold.mockReturnValue(true);
+  mocks.getHouseholdAccess.mockResolvedValue({ canAccess: true, canPlan: true, hasPaidPlan: true });
   mocks.getHouseholdPlannerContext.mockResolvedValue({
     preferences: { adultCount: 2, childCount: 0 }, recipes: [],
   });
@@ -76,7 +76,7 @@ describe("スマホ向け今日の献立API", () => {
   });
 
   it("家族の利用権がない場合は献立を返さない", async () => {
-    mocks.canAccessHousehold.mockReturnValue(false);
+    mocks.getHouseholdAccess.mockResolvedValue({ canAccess: false, canPlan: false, hasPaidPlan: false });
     expect((await GET(request("capacitor://localhost", `Bearer ${token}`))).status).toBe(403);
     expect(mocks.getHouseholdPlannerContext).not.toHaveBeenCalled();
   });

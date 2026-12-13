@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type Stripe from "stripe";
 import { buildSubscriptionUpsert, resolveCheckoutSubscription } from "@/lib/billing/subscriptionSync";
+afterEach(() => vi.unstubAllEnvs());
 
 function subscription(overrides: Partial<Stripe.Subscription> = {}) {
   return {
@@ -50,5 +51,29 @@ describe("buildSubscriptionUpsert", () => {
 
   it("家族IDがないイベントは保存しない", () => {
     expect(buildSubscriptionUpsert(subscription({ metadata: {} }))).toBeNull();
+  });
+
+  it("個人契約は本人IDを保存する", () => {
+    expect(buildSubscriptionUpsert(subscription({ metadata: { household_id: "home", plan_id: "individual_yearly", user_id: "22222222-2222-4222-8222-222222222222" } })))
+      .toMatchObject({ plan_id: "individual_yearly", billing_user_id: "22222222-2222-4222-8222-222222222222" });
+  });
+
+  it("個人契約者を特定できない通知を家族権限として保存しない", () => {
+    expect(() => buildSubscriptionUpsert(subscription({ metadata: { household_id: "home", plan_id: "individual_monthly" } })))
+      .toThrow("individual_billing_owner_required");
+  });
+
+  it("プラン変更前のmetadataより実際のPriceを優先する", () => {
+    vi.stubEnv("STRIPE_PRICE_INDIVIDUAL_MONTHLY", "price_individual");
+    const value = subscription({ metadata: { household_id: "home", plan_id: "family_yearly", user_id: "22222222-2222-4222-8222-222222222222" } });
+    value.items.data[0].price = { id: "price_individual" } as Stripe.Price;
+    expect(buildSubscriptionUpsert(value)?.plan_id).toBe("individual_monthly");
+  });
+
+  it("未知のPriceを古い家族metadataで有効化しない", () => {
+    vi.stubEnv("STRIPE_PRICE_FAMILY_YEARLY", "price_family");
+    const value = subscription();
+    value.items.data[0].price = { id: "price_unknown" } as Stripe.Price;
+    expect(() => buildSubscriptionUpsert(value)).toThrow("unsupported_subscription_price");
   });
 });

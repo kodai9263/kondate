@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { normalizeAllergies, parseCustomAllergies } from "@/lib/family/allergies";
-import { isActiveSubscriptionStatus } from "@/lib/billing/entitlements";
+import { getHouseholdAccess } from "@/lib/billing/access";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { normalizeInviteToken } from "@/lib/family/invites";
 
@@ -67,12 +67,8 @@ export async function createFamilyInvite() {
   const { data: profile } = await supabase.from("profiles").select("household_id").eq("id", user.id).single();
   if (!profile) redirect("/account?error=profile");
 
-  const { data: subscription } = await supabase
-    .from("household_billing_access")
-    .select("status,current_period_end")
-    .eq("household_id", profile.household_id)
-    .maybeSingle();
-  if (!subscription || !isActiveSubscriptionStatus(subscription.status, subscription.current_period_end)) {
+  const access = await getHouseholdAccess(supabase);
+  if (!access.canShare) {
     redirect("/pricing?required=family_sharing");
   }
 

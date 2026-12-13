@@ -1,8 +1,9 @@
 import type { User } from "@supabase/supabase-js";
 import type { getSupabaseServer } from "@/lib/supabase/server";
+import type { HouseholdAccess } from "@/lib/billing/access";
 
 type Client = Awaited<ReturnType<typeof getSupabaseServer>>;
-type Context = { user: User; householdId: string; subscription: { status: string; current_period_end: string | null } | null };
+type Context = { user: User; householdId: string; access: HouseholdAccess | null };
 // クライアントはリクエストごとに作成され、他の利用者へ情報を共有しない。
 const contexts = new WeakMap<Client, Context>();
 const settings = new WeakMap<Client, ReturnType<typeof readSettings>>();

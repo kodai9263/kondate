@@ -16,9 +16,9 @@ describe.each([
     await expect(result).rejects.toThrow("人数・アレルギー・献立の開始日");
   });
 
-  it("利用期間の終了はアプリ内の家族プランと購入復元へ案内する", async () => {
+  it("利用期間の終了はアプリ内の個人・家族プランと購入復元へ案内する", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: "free_trial_expired" }, { status: 403 })));
-    await expect(load()).rejects.toThrow("「設定」の家族プラン");
+    await expect(load()).rejects.toThrow("「設定」の個人・家族プラン");
   });
 
   it("家族共有の契約が必要な場合は契約者への確認を案内する", async () => {

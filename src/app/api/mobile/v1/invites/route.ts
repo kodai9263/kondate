@@ -1,4 +1,4 @@
-import { isActiveSubscriptionStatus } from "@/lib/billing/entitlements";
+import { getHouseholdAccess } from "@/lib/billing/access";
 import { buildInviteUrl } from "@/lib/family/invites";
 import { mobileJsonError, mobileNoStore, mobileOrigin, mobileResponseHeaders } from "@/lib/mobile/request";
 import { createMobileRequestClient } from "@/lib/supabase/mobile";
@@ -50,11 +50,8 @@ export async function POST(request: Request) {
   try {
     const identified = await identify(request, origin);
     if (identified instanceof Response) return identified;
-    const { data: subscription, error: subscriptionError } = await identified.supabase
-      .from("household_billing_access").select("status,current_period_end")
-      .eq("household_id", identified.householdId).maybeSingle();
-    if (subscriptionError) return mobileJsonError("subscription_unavailable", 503, origin);
-    if (!subscription || !isActiveSubscriptionStatus(subscription.status, subscription.current_period_end)) {
+    const access = await getHouseholdAccess(identified.supabase);
+    if (!access.canShare) {
       return mobileJsonError("family_plan_required", 403, origin);
     }
     const { data, error } = await identified.supabase.from("household_invites")

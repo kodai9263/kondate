@@ -1,9 +1,12 @@
 import { getSupabaseServer } from "@/lib/supabase/server";
+import { getHouseholdAccess } from "@/lib/billing/access";
 
 export type BillingContext = {
   userId: string;
   email: string;
+  emailVerified: boolean;
   householdId: string;
+  access: Awaited<ReturnType<typeof getHouseholdAccess>>;
 };
 
 export async function getBillingContext(): Promise<BillingContext> {
@@ -30,6 +33,8 @@ export async function getBillingContext(): Promise<BillingContext> {
   return {
     userId: user.id,
     email: user.email,
+    emailVerified: Boolean(user.email_confirmed_at),
     householdId: profile.household_id,
+    access: await getHouseholdAccess(supabase),
   };
 }

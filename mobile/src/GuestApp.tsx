@@ -136,7 +136,7 @@ export function GuestApp({ onLogin }: { onLogin: () => void }) {
           {!filtered.length && <p>該当する料理がありません。</p>}
         </> : <>
           <section className="account-card"><h2>この端末で使う</h2><p>登録なしで料理・献立・買い物を利用できます。利用期限はありません。</p><p>データはこの端末だけに保存します。アプリを削除すると失われます。</p></section>
-          <section className="account-card"><h2>家族と共有・ほかの端末と同期</h2><p>共有・同期にはアカウントが必要です。家族プランは月額480円・年額4,800円（日本）です。</p><p>端末内のデータとログイン後の家族データは別です。自動で移行・上書きしません。ログアウトすると端末内のデータを再び開けます。</p><button type="button" className="primary-button" onClick={onLogin}>ログイン・新規登録</button></section>
+          <section className="account-card"><h2>家族と共有・ほかの端末と同期</h2><p>登録から30日間、献立・買い物・家族共有を無料で試せます。カード登録・自動課金はありません。</p><p>終了後は個人プラン（月額300円・年額3,000円）で自分の端末間同期、家族プラン（月額480円・年額4,800円）で家族共有を利用できます（日本）。</p><p>端末内のデータとログイン後の家族データは別です。自動で移行・上書きしません。ログアウトすると端末内のデータを再び開けます。</p><button type="button" className="primary-button" onClick={onLogin}>ログイン・新規登録</button></section>
           <section className="account-card"><h2>サポート</h2><p><a href={`${apiBase}/support`} target="_blank" rel="noopener noreferrer">お問い合わせ・フィードバック</a></p><p><a href={`${apiBase}/terms`} target="_blank" rel="noopener noreferrer">利用規約</a> · <a href={`${apiBase}/privacy`} target="_blank" rel="noopener noreferrer">プライバシーポリシー</a></p></section>
         </>}
       </>}

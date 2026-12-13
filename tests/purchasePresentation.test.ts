@@ -5,6 +5,13 @@ describe("Appleの価格とアカウントの表示", () => {
   it("日本のテストで外貨が返ったら通常価格と明示してAppleで確認する", () => {
     expect(productPresentation(product)).toEqual({ price: "480円", reference: true, purchasable: true });
   });
+  it.each([
+    ["app.kyounogohan.mobile.individual.monthly", "300円"],
+    ["app.kyounogohan.mobile.individual.yearly", "3,000円"],
+  ])("個人商品 %s の日本向け参考価格を案内する", (id, price) => {
+    expect(productPresentation({ ...product, id })).toEqual({ price, reference: true, purchasable: true });
+    expect(productPresentation({ ...product, id, testEnvironment: false }).purchasable).toBe(false);
+  });
   it("日本の本番で通貨が一致しなければ購入を止める", () => {
     expect(productPresentation({ ...product, testEnvironment: false }).purchasable).toBe(false);
   });

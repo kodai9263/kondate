@@ -8,7 +8,7 @@ import { findTodayPlan } from "@/lib/services/planService";
 import { getCampaignFields } from "@/lib/marketing/campaignParams";
 
 const features = [
-  { title: "14日間の無料体験", body: "用意された献立をもとに、家族の好みに合わせて変更できます。毎日、一から考える手間を減らせます。" },
+  { title: "30日間の無料体験", body: "用意された献立をもとに、家族の好みに合わせて変更できます。毎日、一から考える手間を減らせます。" },
   { title: "今日の手順を確認", body: "朝に準備することと、夜に作る手順をまとめています。終わったところにチェックを入れながら進められます。" },
   { title: "買うものをリストに", body: "食材を売り場ごとに確認できます。足りないものは追加して、買ったものにはその場でチェック。" },
 ];
@@ -59,7 +59,7 @@ export default async function LandingPage({ searchParams }: { searchParams?: Pro
           </div>
           <div className="mt-7">
             <Link href={primaryHref} className={buttonClass({ className: "min-h-14 w-full justify-between px-6 sm:w-64" })}>{primaryLabel}<ArrowRight size={18} aria-hidden="true" /></Link>
-            <p className="mt-2 text-xs leading-6 text-kondate-muted">{isAuthenticated ? "保存した献立の続きから使えます。" : "登録から14日間無料。カード登録・自動課金なし。"}</p>
+            <p className="mt-2 text-xs leading-6 text-kondate-muted">{isAuthenticated ? "保存した献立の続きから使えます。" : "登録から30日間無料。カード登録・自動課金なし。"}</p>
             <Link href="/demo/planner" className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm underline decoration-kondate-line underline-offset-8 hover:decoration-kondate-muted">登録せずに献立生成を試す<ArrowRight size={15} aria-hidden="true" /></Link>
           </div>
         </div>
@@ -130,10 +130,10 @@ export default async function LandingPage({ searchParams }: { searchParams?: Pro
 
       <section className="mx-auto grid max-w-6xl gap-9 px-5 py-14 sm:px-8 sm:py-20 md:grid-cols-[1fr_300px] md:items-center md:gap-16">
         <div>
-          <p className="text-sm text-kondate-muted">家族プラン</p>
-          <h2 className="font-mincho mt-4 text-2xl font-medium sm:text-3xl">月480円分のムダ買いが<br />減れば、利用料の分に。</h2>
-          <p className="mt-5 max-w-xl leading-8 text-kondate-muted">買い物リストも、料理の進み具合も家族で共有。「これ、もう買った？」の確認も、アプリで済ませられます。</p>
-          <p className="mt-2 text-xs leading-6 text-kondate-muted">節約効果を保証するものではありません。</p>
+          <p className="text-sm text-kondate-muted">個人・家族プラン</p>
+          <h2 className="font-mincho mt-4 text-2xl font-medium sm:text-3xl">ひとりでも、家族でも。<br />最初の30日間は無料。</h2>
+          <p className="mt-5 max-w-xl leading-8 text-kondate-muted">個人プランは月300円・年3,000円。家族プランは月480円・年4,800円で、献立や買い物リストを家族と共有できます。</p>
+          <p className="mt-2 text-xs leading-6 text-kondate-muted">カード登録不要。無料体験が終わってから、月払い・年払いを選んでお申し込みください。</p>
         </div>
         <div className="border border-[#e6e2d9] bg-white p-7 sm:p-8">
           <p className="text-sm text-kondate-muted">家族みんなで</p>
@@ -142,7 +142,7 @@ export default async function LandingPage({ searchParams }: { searchParams?: Pro
           <ul className="mt-5 space-y-2 text-sm text-kondate-muted">
             {["献立・買い物共有", "チェック状態の同期", "週間・月間献立の継続利用"].map((item) => <li key={item} className="flex items-center gap-2"><Check size={14} aria-hidden="true" />{item}</li>)}
           </ul>
-          <Link href="/pricing" className={buttonClass({ variant: "ink", fullWidth: true, className: "mt-6" })}>家族プランを見る<ArrowRight size={15} aria-hidden="true" /></Link>
+          <Link href="/pricing" className={buttonClass({ variant: "ink", fullWidth: true, className: "mt-6" })}>個人・家族プランを見る<ArrowRight size={15} aria-hidden="true" /></Link>
         </div>
       </section>
 

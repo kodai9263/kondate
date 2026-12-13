@@ -12,8 +12,9 @@ export function query(statement: string) {
 export async function getSupabaseServer() {
   return {
     auth: { getUser: async () => ({ data: { user: { id: userId } }, error: null }) },
-    rpc: async (name: string, args: Record<string, unknown>) => {
+    rpc: async (name: string, args: Record<string, unknown> = {}) => {
       const allowed: Record<string, string> = {
+        get_household_access: "select public.get_household_access()",
         configure_first_week: `select configure_first_week(${quote(args.start_input)},${quote(args.adults)},${quote(args.children)},array[${(args.allergens as string[] ?? []).map(quote).join(",")}]::text[]); select 'null'::json`,
         save_first_week: `select save_first_week(${quote(JSON.stringify(args.entries))}::jsonb,${quote(args.servings_input)}); select 'null'::json`,
         update_first_week_shopping: `select update_first_week_shopping(${quote(args.target_start)},${quote(args.operation)},${quote(JSON.stringify(args.item))}::jsonb)`,

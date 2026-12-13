@@ -5,6 +5,9 @@ import { Button } from "@/components/ui/Button";
 
 const portalErrorMessages: Record<string, string> = {
   unauthenticated: "ログインしてからもう一度お試しください。",
+  email_verification_required: "契約管理にはメールアドレスの確認が必要です。確認メールから手続きを完了してください。",
+  purchase_owner_mismatch: "契約したご本人のアカウントでログインしてください。確認できない場合はサポートへお問い合わせください。",
+  purchase_owner_unverified: "契約者を確認できませんでした。サポートへお問い合わせください。",
   stripe_customer_not_found: "契約情報を確認できませんでした。サポートへお問い合わせください。",
   portal_failed: "契約管理画面を開けませんでした。時間をおいてもう一度お試しください。",
 };

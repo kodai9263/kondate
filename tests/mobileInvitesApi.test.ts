@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { billingAccess } from "./fixtures/billingAccess";
 
 const mocks = vi.hoisted(() => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/mobile", () => ({ createMobileRequestClient: mocks.createClient }));
@@ -14,8 +15,14 @@ function request(method: "GET" | "POST", origin = "capacitor://localhost", autho
   });
 }
 
-function fakeClient(input: { anonymous?: boolean; status?: string } = {}) {
-  const rpc = vi.fn(async () => ({ error: null }));
+function fakeClient(input: { anonymous?: boolean; status?: string; individual?: boolean; trial?: boolean; accessError?: boolean } = {}) {
+  const paid = (input.status ?? "active") === "active";
+  const rpc = vi.fn(async (name: string) => name === "get_household_access" ? {
+    data: billingAccess({ planId: paid ? input.individual ? "individual_monthly" : "family_monthly" : "free",
+      hasPaidPlan: paid, canPlan: paid || Boolean(input.trial), canShare: (paid && !input.individual) || Boolean(input.trial),
+      trialActive: Boolean(input.trial), canPurchase: false }),
+    error: input.accessError ? { message: "offline" } : null,
+  } : { error: null });
   const insert = vi.fn(() => ({ select: () => ({ single: async () => ({ data: {
     id: "invite-1", invite_token: "token-1", expires_at: "2026-10-07T00:00:00Z",
   }, error: null }) }) }));
@@ -66,6 +73,27 @@ describe("スマホ向け家族招待API", () => {
     mocks.createClient.mockReturnValue(free);
     expect((await POST(request("POST", "capacitor://localhost", `Bearer ${token}`))).status).toBe(403);
     expect(free.insert).not.toHaveBeenCalled();
+  });
+
+  it("30日体験では購入前から家族を招待できる", async () => {
+    const client = fakeClient({ status: "free", trial: true });
+    mocks.createClient.mockReturnValue(client);
+    expect((await POST(request("POST", "capacitor://localhost", `Bearer ${token}`))).status).toBe(201);
+    expect(client.insert).toHaveBeenCalledTimes(1);
+  });
+
+  it("個人契約が有効でも家族を招待できない", async () => {
+    const client = fakeClient({ individual: true });
+    mocks.createClient.mockReturnValue(client);
+    expect((await POST(request("POST", "capacitor://localhost", `Bearer ${token}`))).status).toBe(403);
+    expect(client.insert).not.toHaveBeenCalled();
+  });
+
+  it("権限の取得に失敗した場合は招待を作らない", async () => {
+    const client = fakeClient({ accessError: true });
+    mocks.createClient.mockReturnValue(client);
+    expect((await POST(request("POST", "capacitor://localhost", `Bearer ${token}`))).status).toBe(503);
+    expect(client.insert).not.toHaveBeenCalled();
   });
 
   it("有効な家族プランの本人だけが招待を作る", async () => {

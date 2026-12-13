@@ -1,63 +1,34 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { getStripe } from "@/lib/billing/stripe";
-import { buildSubscriptionUpsert, resolveCheckoutSubscription } from "@/lib/billing/subscriptionSync";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { syncStripeSubscription } from "@/lib/billing/stripeSync";
 
 export async function POST(request: Request) {
   const signature = request.headers.get("stripe-signature");
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-
-  if (!signature || !webhookSecret) {
-    return NextResponse.json({ error: "webhook_not_configured" }, { status: 400 });
-  }
+  if (!signature || !webhookSecret) return NextResponse.json({ error: "webhook_not_configured" }, { status: 400 });
 
   const stripe = getStripe();
   let event: Stripe.Event;
-
   try {
     event = stripe.webhooks.constructEvent(await request.text(), signature, webhookSecret);
   } catch {
     return NextResponse.json({ error: "invalid_signature" }, { status: 400 });
   }
 
-  if (event.type === "checkout.session.completed") {
-    await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session, stripe);
+  try {
+    if (event.type === "checkout.session.completed") {
+      const session = event.data.object as Stripe.Checkout.Session;
+      const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
+      if (subscriptionId) await syncStripeSubscription(stripe, subscriptionId, session.metadata?.household_id);
+    }
+    if (["customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"].includes(event.type)) {
+      const subscription = event.data.object as Stripe.Subscription;
+      await syncStripeSubscription(stripe, subscription.id, subscription.metadata?.household_id);
+    }
+  } catch (error) {
+    console.error("Stripe subscription sync failed", error);
+    return NextResponse.json({ error: "subscription_sync_failed" }, { status: 500 });
   }
-
-  if (
-    event.type === "customer.subscription.created" ||
-    event.type === "customer.subscription.updated" ||
-    event.type === "customer.subscription.deleted"
-  ) {
-    await handleSubscriptionChanged(event.data.object as Stripe.Subscription);
-  }
-
   return NextResponse.json({ received: true });
-}
-
-async function handleCheckoutCompleted(session: Stripe.Checkout.Session, stripe: Stripe) {
-  const subscription = await resolveCheckoutSubscription(session, (subscriptionId) =>
-    stripe.subscriptions.retrieve(subscriptionId),
-  );
-  if (!subscription) return;
-  await handleSubscriptionChanged(subscription);
-}
-
-async function handleSubscriptionChanged(subscription: Stripe.Subscription) {
-  const record = buildSubscriptionUpsert(subscription);
-  if (!record) return;
-
-  const supabase = getSupabaseAdmin();
-  if (process.env.ACCOUNT_DELETION_ENABLED === "true" || process.env.ACCOUNT_DELETION_TEST_USER_IDS) {
-    const { data: deleted, error: deletionError } = await supabase.from("account_deletion_requests")
-      .select("id").eq("household_id", record.household_id).eq("last_member", true).maybeSingle();
-    if (deletionError) throw deletionError;
-    if (deleted) return;
-  }
-  const { error } = await supabase.from("household_subscriptions").upsert(
-    record,
-    { onConflict: "household_id" },
-  );
-  if (error) throw error;
 }

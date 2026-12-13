@@ -1,7 +1,7 @@
 import { mobileJsonError, mobileNoStore, mobileOrigin, mobileResponseHeaders } from "@/lib/mobile/request";
 import { applePurchaseIdentity, persistAppleTransaction, purchaseAccount } from "@/lib/billing/apple/service";
 import { verifyAppleTransaction } from "@/lib/billing/apple/verification";
-import { isActiveSubscriptionStatus } from "@/lib/billing/entitlements";
+import { getHouseholdAccess } from "@/lib/billing/access";
 
 export const runtime = "nodejs";
 export function OPTIONS(request: Request) {
@@ -20,12 +20,18 @@ export async function GET(request: Request) {
   if (origin === false) return mobileJsonError("origin_not_allowed", 403, null);
   try {
     const identity = await applePurchaseIdentity(request);
-    const { data, error } = await identity.client.from("household_billing_access").select("status,current_period_end,provider")
+    const { data, error } = await identity.client.from("household_billing_access").select("provider")
       .eq("household_id", identity.householdId).single();
     if (error || !data) throw new Error("billing_unavailable");
+    const access = await getHouseholdAccess(identity.client);
     const account = await purchaseAccount(identity);
+    // 旧版は購入前のactiveだけで購入を止める。契約表示・復元の購入済み状態は変更しない。
+    const currentClient = request.headers.get("X-Kondate-Billing-Version") === "2";
+    const active = access.hasPaidPlan || (!currentClient && access.trialActive);
     return Response.json({ appAccountToken: account.token, sandboxEnabled: account.sandbox_enabled,
-      active: isActiveSubscriptionStatus(data.status, data.current_period_end), provider: data.provider }, { headers: mobileResponseHeaders(origin) });
+      active, provider: data.provider, planId: access.planId,
+      canPurchase: access.canPurchase, trialActive: access.trialActive, trialExpiresAt: access.trialExpiresAt,
+    }, { headers: mobileResponseHeaders(origin) });
   } catch (error) { return failure(error, origin); }
 }
 export async function POST(request: Request) {
@@ -41,10 +47,9 @@ export async function POST(request: Request) {
       || body.signedTransaction.length > 20_000) throw new Error("invalid_request");
     const transaction = await verifyAppleTransaction(body.signedTransaction);
     await persistAppleTransaction(transaction, identity);
-    const { data, error } = await identity.client.from("household_billing_access").select("status,current_period_end")
-      .eq("household_id", identity.householdId).single();
-    if (error || !data) throw new Error("billing_unavailable");
+    // 既存購入の復元・更新も受けるため、購入前の可否ではなく署名と本人照合で受け付ける。
+    const access = await getHouseholdAccess(identity.client);
     return Response.json({ saved: true, transactionId: transaction.transaction_id,
-      active: isActiveSubscriptionStatus(data.status, data.current_period_end) }, { headers: mobileResponseHeaders(origin) });
+      active: access.hasPaidPlan, planId: access.planId }, { headers: mobileResponseHeaders(origin) });
   } catch (error) { return failure(error, origin); }
 }

@@ -23,7 +23,7 @@ async function requestInvites(accessToken: string, method: "GET" | "POST" | "DEL
     cache: "no-store",
   });
   if (response.status === 401) throw new Error("ログインの有効期限が切れました。もう一度ログインしてください。");
-  if (response.status === 403) throw new Error("招待には家族プランとメール登録が必要です。");
+  if (response.status === 403) throw new Error("招待には家族プランまたは共有できる無料体験と、メール登録が必要です。");
   if (!response.ok) throw new Error("招待リンクを確認できませんでした。接続を確認してください。");
   return response.json() as Promise<unknown>;
 }

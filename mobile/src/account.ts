@@ -1,9 +1,15 @@
+export type HouseholdAccess = {
+  planId: string; hasPaidPlan: boolean; canPlan: boolean; canShare: boolean; canAccess: boolean;
+  canPurchase: boolean; trialActive: boolean; trialExpiresAt: string | null; billingUserId: string | null;
+};
+
 export type AccountPreview = {
   version: 1;
   deletionAvailable?: boolean;
   account: { displayName: string; isAnonymous: boolean };
   household: { memberCount: number; lastMember: boolean };
   subscription: { active: boolean; status: string; provider: "stripe" | "apple" | "none" };
+  access: HouseholdAccess;
 };
 
 export async function loadAccountPreview(accessToken: string): Promise<AccountPreview> {
@@ -29,5 +35,10 @@ function isAccountPreview(value: unknown): value is AccountPreview {
     && typeof preview.household?.lastMember === "boolean"
     && typeof preview.subscription?.active === "boolean"
     && typeof preview.subscription.status === "string"
-    && (preview.subscription.provider === "apple" || preview.subscription.provider === "stripe" || preview.subscription.provider === "none");
+    && (preview.subscription.provider === "apple" || preview.subscription.provider === "stripe" || preview.subscription.provider === "none")
+    && !!preview.access && typeof preview.access.planId === "string"
+    && [preview.access.hasPaidPlan, preview.access.canPlan, preview.access.canShare, preview.access.canAccess,
+      preview.access.canPurchase, preview.access.trialActive].every(flag => typeof flag === "boolean")
+    && (preview.access.trialExpiresAt === null || typeof preview.access.trialExpiresAt === "string")
+    && (preview.access.billingUserId === null || typeof preview.access.billingUserId === "string");
 }

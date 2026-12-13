@@ -31,7 +31,7 @@ export async function saveMonthlyDinnerPlanForClient(input: unknown, client?: Aw
   }
 
   const access = await getFirstWeekAccess(client, accessToken);
-  if (!access.canPlan || (!access.paid && !access.trial)) return { ok: false, message: "無料体験が終了しました。継続利用には家族プランが必要です。" };
+  if (!access.canPlan || (!access.paid && !access.trial)) return { ok: false, message: "無料体験が終了しました。継続利用には個人プランまたは家族プランが必要です。" };
   const supabase = client ?? await getSupabaseServer();
   const { data: { user } } = await supabase.auth.getUser(accessToken);
   if (!user) return { ok: false, message: "ログイン状態を確認してください。" };

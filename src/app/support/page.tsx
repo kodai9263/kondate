@@ -38,13 +38,13 @@ export default function SupportPage() {
         <p>アプリのログイン画面で「パスワードを忘れた」を開き、登録済みのメールアドレスを入力してください。届いたメールから新しいパスワードを設定できます。</p>
       </section>
       <section id="billing" className="scroll-mt-6">
-        <h2 className="text-lg font-black">家族プラン・購入の復元・解約</h2>
-        <p className="mt-2">日本での家族プランは月額480円または年額4,800円です。iPhoneアプリでの購入は自動更新の定期購入です。購入前にAppleの確認画面で料金と期間をご確認ください。</p>
+        <h2 className="text-lg font-black">個人・家族プラン、購入の復元・解約</h2>
+        <p className="mt-2">日本での個人プランは月額300円または年額3,000円、家族プランは月額480円または年額4,800円です。iPhoneアプリでの購入は自動更新の定期購入です。購入前にAppleの確認画面で料金と期間をご確認ください。</p>
         <h3 className="mt-4 font-bold">購入済みなのに無料プランと表示されるとき</h3>
-        <p>購入時と同じApple Accountと、「きょうのごはん」のアカウントでログインし、通信できる状態でアプリの「設定」→「家族プラン」→「購入を復元」を押してください。別のアカウント・家族の購入は引き継げません。</p>
+        <p>購入時と同じApple Accountと、「きょうのごはん」のアカウントでログインし、通信できる状態でアプリの「設定」→「個人・家族プラン」→「購入を復元」を押してください。別のアカウント・家族の購入は引き継げません。</p>
         <p className="mt-2">退会後に同じメールアドレスで登録しても、以前のアカウントや購入は復元されません。解決しない場合は追加購入せず、お問い合わせください。</p>
         <h3 className="mt-4 font-bold">iPhoneアプリで購入した契約を解約する</h3>
-        <p>アプリの「設定」→「家族プラン」→「Appleの契約を管理」から手続きできます。iPhoneの「設定」→ご自身の名前→「サブスクリプション」からも確認できます。</p>
+        <p>アプリの「設定」→「個人・家族プラン」→「Appleの契約を管理」から手続きできます。iPhoneの「設定」→ご自身の名前→「サブスクリプション」からも確認できます。</p>
         <p className="mt-2"><a href="https://apps.apple.com/account/subscriptions/" className={linkClass}>Appleのサブスクリプション管理を開く</a></p>
         <p className="mt-2">アプリの削除や退会だけでは定期購入は解約されません。退会前に契約元で解約してください。返金の申請は<a href="https://support.apple.com/ja-jp/118223" className={linkClass}>Appleの返金手続き</a>をご確認ください。</p>
         <h3 className="mt-4 font-bold">Web版で購入した契約</h3>

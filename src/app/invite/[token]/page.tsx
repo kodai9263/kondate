@@ -42,7 +42,7 @@ export default async function InvitePage({
 
   if (!invite) {
     return (
-      <AuthShell title="招待リンクが使えません" description="期限切れ・使用済み・共有解除、または家族プランの終了が考えられます。招待した家族に確認してください。">
+      <AuthShell title="招待リンクが使えません" description="期限切れ・使用済み・共有解除、または家族プラン・無料体験の終了が考えられます。招待した家族に確認してください。">
         <Link href="/" className="inline-flex min-h-11 items-center gap-2 font-black text-kondate-accent"><ArrowLeft size={18} />トップへ戻る</Link>
       </AuthShell>
     );
