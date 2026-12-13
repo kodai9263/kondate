@@ -60,7 +60,7 @@ export function PricingSection({ isAuthenticated = false, requiredFeature, curre
             {plan.id !== "free" && currentPlanId === plan.id ? (
               <p className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg bg-kondate-doneSoft px-4 text-[15px] font-semibold text-kondate-done">現在利用中</p>
             ) : plan.id !== "free" && currentPlanId ? (
-              <p className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg border border-kondate-line px-4 text-center text-sm text-kondate-muted">プラン変更は契約管理から</p>
+              <p className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg border border-kondate-line px-4 text-center text-sm text-kondate-muted">{canManageSubscription ? "契約内容は契約管理で確認" : "契約内容は契約者に確認"}</p>
             ) : plan.id !== "free" && isAuthenticated && trialExpiresAt ? (
               <Link href="/app" className={buttonClass({ variant: "secondary", fullWidth: true, className: "mt-4" })}>無料体験を続ける</Link>
             ) : plan.id !== "free" && isAuthenticated && !canPurchase ? (
