@@ -16,7 +16,7 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
   const supabase = await getSupabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase.from("profiles").select("household_id").eq("id", user?.id ?? "").maybeSingle();
-  const [customResult, communityResult, { data: subscription }, exclusionResult, officialResult, sourceResult, isOwner] = await Promise.all([
+  const [customResult, communityResult, { data: subscription }, exclusionResult, officialResult, sourceResult, isOwner, versionsResult] = await Promise.all([
     supabase.from("recipes").select("id,name,cook_minutes,protein_source,meta").not("household_id", "is", null).neq("category", "breakfast").is("archived_at", null).order("created_at", { ascending: false }),
     supabase.from("recipes").select("id,name,cook_minutes,meta").is("household_id", null).is("archived_at", null).contains("meta", { visibility: "community" }).order("created_at", { ascending: false }),
     profile?.household_id ? supabase.from("household_billing_access").select("status,current_period_end").eq("household_id", profile.household_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -24,9 +24,10 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
     supabase.from("recipes").select("id,name,meta").is("household_id", null).is("archived_at", null),
     supabase.from("recipe_sources").select("recipe_id,provider_name,author_name,source_url,video_start_seconds"),
     user ? isRecipePermissionOwner(supabase, user.id) : Promise.resolve(false),
+    supabase.from("recipe_publication_versions").select("public_recipe_id"),
   ]);
   if (customResult.error || communityResult.error || exclusionResult.error || officialResult.error) throw new Error("メニューを取得できませんでした。もう一度お試しください。");
-  if (sourceResult.error) throw new Error("提供元を取得できませんでした。");
+  if (sourceResult.error || versionsResult.error) throw new Error("提供元を取得できませんでした。");
   const { data: customRecipeRows } = customResult;
   const { data: communityRecipeRows } = communityResult;
   const { data: exclusions } = exclusionResult;
@@ -49,7 +50,7 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
   const excludedRecipeKeys = new Set((exclusions ?? []).map((row) => row.recipe_key));
   const visibleCommunityRecipes = (communityRecipeRows ?? []).filter((recipe) => {
     const exclusionKey = getMetaString(recipe.meta, "community_key") ?? `community:${recipe.id}`;
-    return !excludedRecipeKeys.has(exclusionKey) && matchesSearch(recipe);
+    return !(versionsResult.data ?? []).some(version => version.public_recipe_id === recipe.id) && !excludedRecipeKeys.has(exclusionKey) && matchesSearch(recipe);
   });
   const visibleOfficialRecipes = officialNutritionRecipes.filter((recipe) => (officialRows ?? []).some(row => getMetaString(row.meta, "nutrition_catalog_id") === recipe.id || row.name === recipe.name) && !excludedRecipeKeys.has(recipe.id) && matchesSearch(recipe));
   const visibleRecipeCount = visibleCommunityRecipes.length + visibleOfficialRecipes.length;

@@ -12,17 +12,25 @@ export async function GET(request: Request) {
   try {
     const auth = await authorizeMobileRequest(request, origin);
     if (auth instanceof Response) return auth;
-    const [recipes, exclusions] = await Promise.all([
+    const [recipes, exclusions, versions] = await Promise.all([
       auth.supabase.from("recipes").select("id,name,household_id,category,cook_minutes,servings_base,meta").is("archived_at", null).order("created_at", { ascending: false }),
       auth.supabase.from("household_recipe_exclusions").select("recipe_key").eq("household_id", auth.householdId),
+      auth.supabase.from("recipe_publication_versions").select("public_recipe_id").eq("household_id",auth.householdId),
     ]);
-    if (recipes.error || exclusions.error) return mobileJsonError("recipes_unavailable", 503, origin);
+    if (recipes.error || exclusions.error || versions.error) return mobileJsonError("recipes_unavailable", 503, origin);
     // RLSに加え、家族の一致を明示して別の家族の料理を返さない。
     const rows = (recipes.data as MenuRow[]).filter((row) => row.household_id === null || row.household_id === auth.householdId);
-    const items = menuEntries(rows, ((exclusions.data ?? []) as { recipe_key: string }[]).map((row) => row.recipe_key), auth.householdId);
     const params = new URL(request.url).searchParams;
     const id = params.get("id"); const kind = params.get("kind");
-    if (!id && !kind) return Response.json({ version: 1, items }, { headers: mobileResponseHeaders(origin) });
+    if(id && kind === "community" && !rows.some(row => row.id === id)) {
+      // RLSが、その版を保存した家庭だけに公開停止後の内容を返す。
+      const archived=await auth.supabase.from("recipes").select("id,name,household_id,category,cook_minutes,servings_base,meta")
+        .eq("id",id).is("household_id",null).contains("meta",{visibility:"community"}).maybeSingle();
+      if(archived.error) return mobileJsonError("recipes_unavailable",503,origin);
+      if(archived.data) rows.push(archived.data as MenuRow);
+    }
+    const items = menuEntries(rows, ((exclusions.data ?? []) as { recipe_key: string }[]).map((row) => row.recipe_key), auth.householdId);
+    if (!id && !kind) return Response.json({ version: 1, items: items.filter(item => !(versions.data ?? []).some(version => version.public_recipe_id === item.id)) }, { headers: mobileResponseHeaders(origin) });
     const item = items.find((entry) => entry.id === id && entry.kind === kind);
     if (!item) return mobileJsonError("recipe_not_found", 404, origin);
     const official = kind === "official" ? officialNutritionRecipes.find((recipe) => recipe.id === id) : null;

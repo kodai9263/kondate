@@ -1,3 +1,4 @@
+import { preferHouseholdRecipes } from "@/lib/nutrition/recipeDuplicates";
 import type { Nutrition, NutritionRecipe, NutritionSummary, PlannedDinner, ProteinSource, SideDish, SideSelection } from "@/types/nutrition";
 import { isDinnerCandidate, isManualDinnerCandidate } from "@/lib/nutrition/cookingTime";
 
@@ -31,7 +32,7 @@ export function generateMonthlyDinnerPlan({
   preferredRecipeIds = [],
 }: GenerateOptions): PlannedDinner[] {
   if (recipes.length === 0) return [];
-  const candidates = recipes.filter((item) => isDinnerCandidate(item, maxCookMinutes));
+  const candidates = preferHouseholdRecipes(recipes.filter((item) => isDinnerCandidate(item, maxCookMinutes)));
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]));
   const random = seededRandom(seed);
   const preferred = new Set(preferredRecipeIds);
@@ -138,7 +139,8 @@ export function rankAlternativeRecipes({
 }) {
   const nearby = new Set(nearbyRecipeIds);
   const preferred = new Set(preferredRecipeIds);
-  const candidates = recipes.filter((recipe) => (manualSelection ? isManualDinnerCandidate(recipe) : isDinnerCandidate(recipe, maxCookMinutes)) && recipe.id !== currentRecipe.id);
+  const eligible = recipes.filter((recipe) => manualSelection ? isManualDinnerCandidate(recipe) : isDinnerCandidate(recipe, maxCookMinutes));
+  const candidates = preferHouseholdRecipes(eligible).filter(recipe => recipe.id !== currentRecipe.id);
 
   return [...candidates].sort((a, b) => alternativeScore(a) - alternativeScore(b));
 

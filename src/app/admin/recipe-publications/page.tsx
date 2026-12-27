@@ -25,12 +25,12 @@ export default async function RecipePublicationsPage({ searchParams }: { searchP
     <Link href="/app/recipes" className="inline-flex min-h-11 items-center underline">メニューに戻る</Link>
     <p className="mt-4 text-sm text-kondate-muted">あなた専用</p>
     <h1 className="mt-2 font-mincho text-2xl font-bold">自作メニューの公開</h1>
-    <p className="mt-3 leading-7">家族用の料理から1品ずつ選び、内容を確認して公開できます。公開するのは料理名・人数・時間・材料・作り方です。画像や家族用のメモは公開しません。</p>
+    <p className="mt-3 leading-7">家族用の料理から1品ずつ選び、内容を確認して公開できます。公開するのは料理名・副菜・人数・時間・材料・作り方です。画像や家族用のメモは公開しません。</p>
     <p className="mt-2 text-sm leading-7 text-kondate-muted">家族用を編集しても公開内容は変わりません。再度ここで確認して更新してください。URLからの取り込みや他人のレシピの転載は対象外です。</p>
     <div className="mt-6 grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <section aria-label="家族用から選ぶ"><h2 className="font-bold">家族用から選ぶ</h2><ul className="mt-3 space-y-2">{recipes.map(row => <li key={row.id}><Link href={{ pathname: "/admin/recipe-publications", query: { recipe: row.id } }} aria-current={row.id === selected ? "page" : undefined} className="block break-words rounded border border-kondate-line p-3 leading-7 hover:bg-white">{row.name}<span className="block text-xs text-kondate-muted">{publications.find(p => p.source_recipe_id === row.id)?.state === "published" ? "公開中" : "未公開"}</span></Link></li>)}</ul>{!recipes.length && <p className="mt-3">公開を確認できる家族用の料理がありません。</p>}</section>
       <section aria-label="公開内容の確認" className="min-w-0 rounded border border-kondate-line bg-white p-4">
-        {preview && selected ? <><h2 className="font-mincho text-xl font-bold">{preview.content.name}</h2><p className="mt-2 text-sm">{preview.content.servings}人分・約{preview.content.minutes}分</p>
+        {preview && selected ? <><h2 className="font-mincho text-xl font-bold">{preview.content.name}</h2><p className="mt-2 text-sm">{preview.content.servings}人分・約{preview.content.minutes}分</p>{preview.content.side && <p className="mt-2 text-sm">副菜・汁物：{preview.content.side}</p>}
           {([['seasoning','材料・調味料'],['morning','下準備'],['evening','作り方']] as const).map(([phase,label]) => {
             const lines = preview.content.steps.filter(step => step.phase === phase);
             return lines.length ? <section className="mt-5" key={phase}><h3 className="font-semibold">{label}</h3><ol className="mt-2 list-inside list-decimal space-y-2 break-words text-sm leading-7">{lines.map(step => <li key={step.position}>{step.text}</li>)}</ol></section> : null;

@@ -18,7 +18,7 @@ describe("みんなのメニュー", () => {
 
   it("新しい登録は家庭内編集RPCを使い、取り込みも家族内保存に限定する", () => {
     expect(createActionSource).toContain('supabase.auth.getUser()');
-    expect(createActionSource).toContain('formData.get("visibility") === "community"');
+    expect(createActionSource).toContain("recipeSharingSchema.safeParse");
     expect(createActionSource).toContain('formData.get("sourceUrl")');
     expect(createActionSource).toContain('supabase.rpc("save_household_recipe_editor"');
     expect(createActionSource).not.toContain('getSupabaseAdmin');

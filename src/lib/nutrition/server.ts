@@ -22,18 +22,21 @@ export async function getHouseholdPlannerContext(year: number, month: number, st
     supabase.from("household_recipe_exclusions").select("recipe_key"),
     supabase.from("side_dishes").select("id,household_id,name,ingredients_text,steps_text").is("archived_at", null).order("created_at", { ascending: false }),
     supabase.from("recipe_content_holds").select("recipe_id,recipe_name"),
+    supabase.from("recipe_publication_versions").select("public_recipe_id,source_recipe_id"),
   ]);
   if (strict && results.some((result) => result.error)) throw new Error("shopping_plan_unavailable");
-  const [{ data: rows }, { data: officialRows }, { data: feedbackRows }, { data: savedRows }, { data: exclusions }, { data: sideDishRows }, { data: holdRows }] = results;
+  const [{ data: rows }, { data: officialRows }, { data: feedbackRows }, { data: savedRows }, { data: exclusions }, { data: sideDishRows }, { data: holdRows }, {data: ownVersions}] = results;
+  const publicationSources = new Map((ownVersions ?? []).map(row => [row.public_recipe_id,row.source_recipe_id]));
 
   // 非表示にした自作料理は保存済み献立の表示にだけ使い、新しい候補から除く。
   const savedIds = [...new Set((savedRows ?? []).map(row => row.recipe_id))];
   const archivedResult = savedIds.length ? await supabase.from("recipes")
     .select("id,name,cook_minutes,servings_base,image_url,protein_source,meta,recipe_nutrition(energy_kcal,protein_g,fat_g,carbs_g,fiber_g,salt_g,vegetables_g)")
-    .in("id",savedIds).not("household_id","is",null).not("archived_at","is",null).neq("category","breakfast") : {data:[],error:null};
+    .in("id",savedIds).not("archived_at","is",null).neq("category","breakfast") : {data:[],error:null};
   if (strict && archivedResult.error) throw new Error("shopping_plan_unavailable");
   const held = (holdRows ?? []).filter(row => savedIds.includes(row.recipe_id)).map(heldRecipePlaceholder);
-  const archived = (archivedResult.data ?? []).flatMap(row => mapCustomRecipe(row as Record<string,unknown>)).map(recipe => ({...recipe,archived:true}));
+  const archived = (archivedResult.data ?? []).flatMap(row => mapDatabaseRecipe(row as Record<string,unknown>,
+    (row.meta as Record<string,unknown>)?.visibility === "community" ? "community" : "custom")).map(recipe => ({...recipe,archived:true}));
 
   const stepCustomizationIds = new Map<string, string>();
   const customizationRows = new Map<string, Record<string, unknown>>();
@@ -58,7 +61,7 @@ export async function getHouseholdPlannerContext(year: number, month: number, st
   }
 
   const excludedOfficialRecipeKeys = new Set((exclusions ?? []).map((row) => row.recipe_key));
-  const official = officialNutritionRecipes.flatMap((recipe) => {
+  const official = officialNutritionRecipes.flatMap<NutritionRecipe>((recipe) => {
     if (excludedOfficialRecipeKeys.has(recipe.id)) return [];
     const databaseId = officialIdsByKey.get(recipe.id) ?? officialIdsByName.get(recipe.name);
     if (!databaseId) return [];
@@ -68,9 +71,9 @@ export async function getHouseholdPlannerContext(year: number, month: number, st
       const mapped = customization ? mapDatabaseRecipe(customization, "custom") : [];
       return mapped.map((item) => ({ ...item, totalMinutes: undefined, isCustom: false, detailIdentifier: recipe.id, seasonMonths: recipe.seasonMonths }));
     }
-    return [{ ...recipe, id: databaseId, detailIdentifier: recipe.id }];
+    return [{ ...recipe, id: databaseId, detailIdentifier: recipe.id, recipeIdentity:{catalogId:recipe.id} }];
   });
-  const community = (officialRows ?? []).flatMap((row) => {
+  const community = (officialRows ?? []).flatMap<NutritionRecipe>((row) => {
     const meta = row.meta && typeof row.meta === "object" ? row.meta as Record<string, unknown> : {};
     if (meta.visibility !== "community") return [];
     const exclusionKey = typeof meta.community_key === "string" ? meta.community_key : `community:${row.id}`;
@@ -80,7 +83,8 @@ export async function getHouseholdPlannerContext(year: number, month: number, st
       const customization = customizationRows.get(customizationId);
       return customization ? mapDatabaseRecipe(customization, "community").map((recipe) => ({ ...recipe, totalMinutes: undefined, detailIdentifier: row.id })) : [];
     }
-    return mapDatabaseRecipe(row as Record<string, unknown>, "community");
+    return mapDatabaseRecipe(row as Record<string, unknown>, "community").map(recipe => ({...recipe,
+      recipeIdentity: {...recipe.recipeIdentity,sourceId:publicationSources.get(row.id) ?? undefined}}));
   });
   const filtered = filterRecipesForAllergies([...official, ...community, ...custom], preferences.allergies);
   const latestRatings = new Map<string, string>();
@@ -135,6 +139,12 @@ function mapDatabaseRecipe(row: Record<string, unknown>, origin: "custom" | "com
   const meta = row.meta && typeof row.meta === "object" ? row.meta as Record<string, unknown> : {};
   return [{
     id: String(row.id),
+    recipeIdentity: {
+      sourceId: typeof meta.source_recipe_id === "string" ? meta.source_recipe_id : undefined,
+      catalogId: typeof meta.nutrition_catalog_id === "string" ? meta.nutrition_catalog_id : undefined,
+      sourceUrl: typeof meta.source_url === "string" ? meta.source_url : undefined,
+      stepsText: meta.step_customization !== true && typeof meta.steps_text === "string" ? meta.steps_text : undefined,
+    },
     name: String(row.name),
     side: typeof meta.side === "string" ? meta.side : "わが家の副菜",
     ...databaseRecipeTime({ cook_minutes: Number(row.cook_minutes ?? 0), meta }),

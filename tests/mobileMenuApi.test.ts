@@ -9,7 +9,7 @@ let tables: Record<string, { data: unknown[]; error: unknown }>;
 function request(query = "", origin = "capacitor://localhost") { return new Request(`https://example.com/api/mobile/v1/recipes${query}`, { headers: { Origin: origin } }); }
 beforeEach(() => {
   mocks.eq.mockClear();
-  tables = { recipes: { data: [row], error: null }, household_recipe_exclusions: { data: [], error: null }, recipe_steps: { data: [{ phase: "evening", position: 1, text: "煮る" }], error: null } };
+  tables = { recipe_publication_versions: {data:[],error:null}, recipes: { data: [row], error: null }, household_recipe_exclusions: { data: [], error: null }, recipe_steps: { data: [{ phase: "evening", position: 1, text: "煮る" }], error: null } };
   mocks.from.mockImplementation((name) => { const chain = { select: () => chain, eq: (column: string, value: unknown) => { mocks.eq(name, column, value); return chain; }, is: () => chain, order: () => chain, then: (resolve: (value: unknown) => unknown) => Promise.resolve(tables[name]).then(resolve) }; return chain; });
   mocks.authorize.mockResolvedValue({ householdId: "family", supabase: { from: mocks.from } });
 });
@@ -42,4 +42,12 @@ describe("アプリのメニュー", () => {
     const detail = await (await GET(request("?kind=custom&id=own"))).json();
     expect(detail.recipe).toMatchObject({ kind: "custom", ingredients: ["家族用の材料"], sourceUrl: "https://www.kikkoman.co.jp/homecook/search/recipe/00002478/" });
   });
+});
+
+it("自分の公開版は一覧で重複させず、別家庭の公開レシピは残す", async()=>{
+  tables.recipes.data.push({...row,id:"public-own",household_id:null,meta:{visibility:"community"}}, {...row,id:"public-other",household_id:null,meta:{visibility:"community"}});
+  tables.recipe_publication_versions.data=[{public_recipe_id:"public-own"}];
+  const data=await (await GET(request())).json();
+  expect(data.items.map((item:MenuRow)=>item.id)).toEqual(["own","public-other"]);
+  expect(mocks.eq).toHaveBeenCalledWith("recipe_publication_versions","household_id","family");
 });

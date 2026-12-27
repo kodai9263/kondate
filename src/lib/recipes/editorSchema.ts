@@ -17,4 +17,7 @@ export const recipeEditorFields = z.object({
 }).strict()
   .refine(fields => !fields.sourceUrl || (fields.importConfirmed === "yes" && fields.sourceServingsText !== undefined), { message: "取り込み内容を確認してください。" })
   .refine(fields => fields.importMethod !== "photo" || (fields.sourceUrl === undefined && fields.sourceServingsText === undefined && fields.importConfirmed === undefined), { message: "写真とURLの取り込み情報を同時には保存できません。" });
-export const recipeEditorRequest = z.object({ id: z.string().uuid(), requestId: z.string().uuid(), revision: z.string().regex(/^[0-9a-f]{32}$/).nullable(), fields: recipeEditorFields }).strict();
+export const recipeSharingSchema = z.object({
+  visibility: z.enum(["household", "community"]), version: z.number().int().min(0), confirmed: z.boolean(), rightsConfirmed: z.boolean().optional(),
+}).strict().refine(value => value.visibility !== "community" || (value.confirmed && value.rightsConfirmed !== false), { message: "公開内容を確認してください。" });
+export const recipeEditorRequest = z.object({ id: z.string().uuid(), requestId: z.string().uuid(), revision: z.string().regex(/^[0-9a-f]{32}$/).nullable(), fields: recipeEditorFields, sharing: recipeSharingSchema.optional() }).strict();

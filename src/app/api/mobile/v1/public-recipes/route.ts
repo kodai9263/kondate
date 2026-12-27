@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   // Cookie・Authorizationを引き継がず、必ず匿名RLSで公開料理だけを取得する。
   const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
   let query = supabase.from("recipes").select("id,name,servings_base,cook_minutes,recipe_steps(phase,position,text)")
-    .is("household_id", null).is("archived_at", null).contains("meta", { visibility: "community", owner_original: true })
+    .is("household_id", null).is("archived_at", null).contains("meta", { visibility: "community" }).or("meta->>owner_original.eq.true,meta->>household_publication.eq.true")
     .order("id").limit(100);
   if (after) query = query.gt("id", after);
   const { data, error } = await query;

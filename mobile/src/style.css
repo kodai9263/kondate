@@ -208,3 +208,8 @@ h1 { margin: 7px 0 4px; font-family: "Noto Serif JP", serif; font-size: 29px; li
 .guest-shopping-row label { display: flex; align-items: center; flex: 1; gap: .8rem; overflow-wrap: anywhere; }
 .guest-shopping-row input[type="checkbox"] { width: 1.5rem; height: 1.5rem; flex-shrink: 0; }
 .guest-shopping-row small { display: block; font-size: .8rem; color: #70675f; margin-top: .3rem; }
+
+.menu-editor .recipe-sharing { border:1px solid #d8cfc6; border-radius:12px; padding:16px; }
+.menu-editor .recipe-sharing label { display:flex; align-items:flex-start; gap:12px; min-height:44px; line-height:1.7; font-weight:400; }
+.menu-editor .recipe-sharing input[type="radio"],.menu-editor .recipe-sharing input[type="checkbox"] { width:22px; height:22px; min-height:22px; padding:0; flex-shrink:0; margin-top:3px; accent-color:#875d45; }
+.menu-editor .recipe-sharing p { margin:0; line-height:1.8; font-size:14px; }
