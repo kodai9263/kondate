@@ -1,8 +1,7 @@
-import type { RecipePhotoDraft } from "./recipePhoto";
+import { maxRecipePhotoCount, maxRecipePhotoUploadBytes, type RecipePhotoDraft } from "./recipePhoto";
 
 export const recipePhotoAccept = "image/jpeg,image/png,image/webp,image/heic,image/heif";
 const maxOriginalBytes = 12 * 1024 * 1024;
-const maxUploadBytes = 2 * 1024 * 1024;
 const supportedTypes = new Set(recipePhotoAccept.split(","));
 
 export function validateRecipePhotoFile(file: Pick<File, "size" | "type" | "name">) {
@@ -42,7 +41,7 @@ async function decodePhoto(file: File, signal: AbortSignal): Promise<HTMLImageEl
 }
 
 // 画像の向きはブラウザで解釈し、撮影情報を含まない縮小JPEGだけを送る。
-export async function prepareRecipePhoto(file: File, signal: AbortSignal): Promise<string> {
+export async function prepareRecipePhoto(file: File, signal: AbortSignal, maxUploadBytes = maxRecipePhotoUploadBytes): Promise<string> {
   validateRecipePhotoFile(file);
   const photo = await decodePhoto(file, signal);
   checkAbort(signal);
@@ -66,6 +65,18 @@ export async function prepareRecipePhoto(file: File, signal: AbortSignal): Promi
     canvas.width = 0;
     canvas.height = 0;
   }
+}
+
+// 3枚でも本文が既存の3MB上限に収まるよう、合計2MBの予算を分ける。
+export async function prepareRecipePhotos(files: File[], signal: AbortSignal): Promise<string[]> {
+  if (files.length < 1 || files.length > maxRecipePhotoCount) throw new Error("写真は1〜3枚選んでください。");
+  files.forEach(validateRecipePhotoFile);
+  const images: string[] = [];
+  for (const file of files) {
+    checkAbort(signal);
+    images.push(await prepareRecipePhoto(file, signal, Math.floor(maxRecipePhotoUploadBytes / files.length)));
+  }
+  return images;
 }
 
 export function parseRecipePhotoResponse(value: unknown): RecipePhotoDraft {
@@ -105,12 +116,12 @@ const errorMessages: Record<string, string> = {
   photo_import_timeout: "読み取りに時間がかかっています。しばらくしてからもう一度お試しください。",
 };
 
-export async function readRecipePhoto(endpoint: string, image: string, signal: AbortSignal, accessToken?: string): Promise<RecipePhotoDraft> {
+export async function readRecipePhoto(endpoint: string, image: string | string[], signal: AbortSignal, accessToken?: string): Promise<RecipePhotoDraft> {
   checkAbort(signal);
   const response = await fetch(endpoint, {
     method: "POST", signal, credentials: accessToken ? "omit" : "same-origin",
     headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
-    body: JSON.stringify({ image }),
+    body: JSON.stringify(Array.isArray(image) ? { images: image } : { image }),
   });
   const value: unknown = await response.json().catch(() => null);
   if (!response.ok) {

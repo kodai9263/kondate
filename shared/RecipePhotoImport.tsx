@@ -2,9 +2,9 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ChangeEvent } from "react";
-import type { RecipePhotoDraft } from "./recipePhoto";
+import { maxRecipePhotoCount, type RecipePhotoDraft } from "./recipePhoto";
 import { requestRecipePhotoConsent } from "./recipePhotoConsent";
-import { prepareRecipePhoto, readRecipePhoto, recipePhotoAccept, recipePhotoWarnings, validateRecipePhotoFile } from "./recipePhotoClient";
+import { prepareRecipePhotos, readRecipePhoto, recipePhotoAccept, recipePhotoWarnings, validateRecipePhotoFile } from "./recipePhotoClient";
 
 type Props = {
   endpoint: string;
@@ -20,7 +20,7 @@ const noteStyle: CSSProperties = { margin: "8px 0", fontSize: 13, lineHeight: 1.
 
 export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = false, onBusyChange, onApply }: Props) {
   const id = useId();
-  const [selected, setSelected] = useState<{ file: File; preview: string } | null>(null);
+  const [selected, setSelected] = useState<{ file: File; preview: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<RecipePhotoDraft | null>(null);
@@ -28,9 +28,12 @@ export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = fa
   const [notice, setNotice] = useState("");
   const active = useRef<AbortController | null>(null);
   const generation = useRef(0);
-  const input = useRef<HTMLInputElement>(null);
 
-  useEffect(() => () => { if (selected) URL.revokeObjectURL(selected.preview); }, [selected]);
+  const previews = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = previews.current;
+    return () => { urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); };
+  }, []);
   useLayoutEffect(() => () => { generation.current += 1; active.current?.abort(); active.current = null; setBusy(false); onBusyChange(false); }, [endpoint, userId, accessToken, onBusyChange]);
   // 接続状態の変更を反映した直後に中止し、古い結果が入力欄へ届くのを防ぐ。
   useLayoutEffect(() => { if (disabled) active.current?.abort(); }, [disabled]);
@@ -44,26 +47,47 @@ export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = fa
     setNotice("読み取りを中止しました。入力した内容は変更していません。");
   }
 
-  function choose(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  function updateSelection(next: typeof selected) {
     generation.current += 1;
     active.current?.abort();
     active.current = null;
     setBusy(false); onBusyChange(false);
     setError(""); setNotice(""); setDraft(null); setApplied(false);
+    const retained = new Set(next.map(item => item.preview));
+    for (const url of previews.current) {
+      if (!retained.has(url)) { URL.revokeObjectURL(url); previews.current.delete(url); }
+    }
+    setSelected(next);
+  }
+
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
     try {
-      validateRecipePhotoFile(file);
-      setSelected({ file, preview: URL.createObjectURL(file) });
+      if (selected.length + files.length > maxRecipePhotoCount) throw new Error("写真は合計3枚まで選べます。不要な写真を外してから追加してください。");
+      files.forEach(validateRecipePhotoFile);
+      const added = files.map(file => {
+        const preview = URL.createObjectURL(file);
+        previews.current.add(preview);
+        return { file, preview };
+      });
+      updateSelection([...selected, ...added]);
     } catch (cause) {
-      setSelected(null);
-      event.target.value = "";
       setError(cause instanceof Error ? cause.message : "画像を選び直してください。");
     }
   }
 
+  function movePhoto(index: number, direction: -1 | 1) {
+    const next = [...selected];
+    const target = index + direction;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    updateSelection(next);
+  }
+
   async function read() {
-    if (!selected || !userId || disabled || active.current) return;
+    if (!selected.length || !userId || disabled || active.current) return;
     if (!requestRecipePhotoConsent(userId)) return;
     const abort = new AbortController();
     active.current = abort;
@@ -72,7 +96,7 @@ export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = fa
     abort.signal.addEventListener("abort", finish, { once: true });
     setBusy(true); onBusyChange(true); setError(""); setNotice(""); setDraft(null); setApplied(false);
     try {
-      const image = await prepareRecipePhoto(selected.file, abort.signal);
+      const image = await prepareRecipePhotos(selected.map(item => item.file), abort.signal);
       const result = await readRecipePhoto(endpoint, image, abort.signal, accessToken);
       if (abort.signal.aborted || current !== generation.current) return;
       setDraft(result);
@@ -87,23 +111,34 @@ export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = fa
   }
 
   const warnings = draft ? recipePhotoWarnings(draft) : [];
-  const cannotRead = disabled || busy || !selected || !userId;
+  const cannotRead = disabled || busy || !selected.length || !userId;
 
   return <section aria-labelledby={`${id}-heading`} style={{ border: "1px solid #e5d5c7", borderRadius: 14, padding: 16, background: "#fffdf8", marginBottom: 20 }}>
     <h2 id={`${id}-heading`} style={{ margin: "0 0 8px", fontSize: 17, fontWeight: 700 }}>写真・スクショから取り込む</h2>
-    <p id={`${id}-help`} style={noteStyle}>材料・作り方が写った画像を1枚選べます。読み取った内容は、保存前に確認・修正できます。</p>
-    <p style={noteStyle}>無料は1アカウントにつき初回3回まで。家族プランは家族全体で月30回まで（日本時間の毎月1日にリセット）。読み取り失敗は回数に含みません。</p>
+    <p id={`${id}-help`} style={noteStyle}>同じレシピの画像を最大3枚まで選べます。材料と作り方が別の写真でも、表示順にまとめて読み取ります。読み取った内容は、保存前に確認・修正できます。</p>
+    <p style={noteStyle}>通常、無料は1アカウントにつき初回3回まで。有料プランは世帯全体で月30回まで（日本時間の毎月1日にリセット）。まとめて読み取った写真は1回分です。読み取り失敗は回数に含みません。</p>
     <label style={{ display: "block", fontSize: 14, fontWeight: 600 }} htmlFor={`${id}-file`}>レシピの写真を選ぶ</label>
-    <input ref={input} id={`${id}-file`} type="file" accept={recipePhotoAccept} disabled={disabled || busy} onChange={choose} aria-describedby={`${id}-help`} style={{ display: "block", maxWidth: "100%", margin: "10px 0", fontSize: 14 }} />
-    {selected && <figure style={{ margin: "12px 0" }}>
-      {/* 元の画像を見比べられるよう、端末内の一時URLを表示する。 */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={selected.preview} alt="取り込むレシピの元画像" style={{ display: "block", maxWidth: "100%", maxHeight: 320, width: "auto", objectFit: "contain", borderRadius: 8, background: "white" }} />
-      <figcaption style={noteStyle}>元の写真と、下の入力欄の分量・人数・作り方を見比べてください。</figcaption>
-    </figure>}
+    <input id={`${id}-file`} type="file" multiple accept={recipePhotoAccept} disabled={disabled || busy || selected.length >= maxRecipePhotoCount} onChange={choose} aria-describedby={`${id}-help`} style={{ display: "block", maxWidth: "100%", margin: "10px 0", fontSize: 14 }} />
+    {selected.length > 0 && <>
+      <p style={noteStyle}>{selected.length} / {maxRecipePhotoCount}枚を選択中。材料・作り方の順に並べてください。</p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
+        {selected.map((item, index) => <figure key={item.preview} style={{ margin: "0 0 12px", minWidth: 0 }}>
+          {/* 元の画像は端末内の一時URLだけで表示する。 */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={item.preview} alt={`取り込むレシピの写真${index + 1}`} style={{ display: "block", width: "100%", height: 180, objectFit: "contain", borderRadius: 8, background: "white" }} />
+          <figcaption style={{ ...noteStyle, overflowWrap: "anywhere" }}>{index + 1}枚目：{item.file.name}</figcaption>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" aria-label={`写真${index + 1}を前へ`} disabled={disabled || busy || index === 0} style={buttonAppearance(disabled || busy || index === 0)} onClick={() => movePhoto(index, -1)}>前へ</button>
+            <button type="button" aria-label={`写真${index + 1}を後へ`} disabled={disabled || busy || index === selected.length - 1} style={buttonAppearance(disabled || busy || index === selected.length - 1)} onClick={() => movePhoto(index, 1)}>後へ</button>
+            <button type="button" aria-label={`写真${index + 1}を外す`} disabled={disabled || busy} style={buttonAppearance(disabled || busy)} onClick={() => updateSelection(selected.filter((_, position) => position !== index))}>外す</button>
+          </div>
+        </figure>)}
+      </div>
+      <p style={noteStyle}>元の写真と、下の入力欄の分量・人数・作り方を見比べてください。</p>
+    </>}
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
       <button style={buttonAppearance(cannotRead)} type="button" disabled={cannotRead} onClick={() => void read()}>{busy ? "読み取っています…" : "読み取る"}</button>
-      {busy ? <button style={buttonAppearance(false)} type="button" onClick={cancel}>読み取りを中止</button> : selected ? <button style={buttonAppearance(disabled)} type="button" disabled={disabled} onClick={() => { setSelected(null); setDraft(null); setApplied(false); setError(""); setNotice(""); if (input.current) input.current.value = ""; }}>写真を外す</button> : null}
+      {busy ? <button style={buttonAppearance(false)} type="button" onClick={cancel}>読み取りを中止</button> : selected.length > 0 ? <button style={buttonAppearance(disabled)} type="button" disabled={disabled} onClick={() => updateSelection([])}>すべての写真を外す</button> : null}
     </div>
     {busy && <p role="status" style={noteStyle}>読み取りが終わるまでお待ちください。まだ保存されていません。</p>}
     {error && <p role="alert" style={{ ...noteStyle, color: "#a6322c" }}>{error} 入力した内容は変更していません。</p>}

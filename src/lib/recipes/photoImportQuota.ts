@@ -13,9 +13,10 @@ export function assertRecipePhotoImportEnabled() {
   }
 }
 
-const reservationSchema = z.object({
-  reservationId: z.uuid(), tier: z.enum(["free", "family"]), limit: z.number().int().positive(), remaining: z.number().int().nonnegative(),
-});
+const reservationSchema = z.union([
+  z.object({ reservationId: z.uuid(), tier: z.enum(["free", "family"]), limit: z.number().int().positive(), remaining: z.number().int().nonnegative() }),
+  z.object({ reservationId: z.uuid(), tier: z.literal("unlimited"), limit: z.null(), remaining: z.null() }),
+]);
 
 export async function reserveRecipePhotoImport(userId: string) {
   try {

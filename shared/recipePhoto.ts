@@ -1,3 +1,6 @@
+export const maxRecipePhotoCount = 3;
+export const maxRecipePhotoUploadBytes = 2 * 1024 * 1024;
+
 export type RecipePhotoDraft = {
   name: string;
   ingredients: string;
