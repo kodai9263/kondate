@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ create: vi.fn(), is: vi.fn(), contains: vi.fn(), gt: vi.fn() }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), is: vi.fn(), contains: vi.fn(), or:vi.fn(), gt: vi.fn() }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.create }));
 import { GET, OPTIONS } from "@/app/api/mobile/v1/public-recipes/route";
 const id = "20000000-0000-4000-8000-000000000091";
@@ -11,7 +11,7 @@ beforeEach(() => {
     { phase: "evening", position: 1, text: "後の工程" }, { phase: "seasoning", position: 0, text: "材料" },
     { phase: "morning", position: 0, text: "下準備" }, { phase: "evening", position: 0, text: "最初の工程" },
   ] }], error: null };
-  const chain = { select: () => chain, is: (...args: unknown[]) => { mocks.is(...args); return chain; }, contains: (...args: unknown[]) => { mocks.contains(...args); return chain; }, order: () => chain, limit: () => chain, gt: (...args: unknown[]) => { mocks.gt(...args); return chain; }, then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve) };
+  const chain = { select: () => chain, is: (...args: unknown[]) => { mocks.is(...args); return chain; }, contains: (...args: unknown[]) => { mocks.contains(...args); return chain; }, or:(...args:unknown[])=>{mocks.or(...args);return chain;}, order: () => chain, limit: () => chain, gt: (...args: unknown[]) => { mocks.gt(...args); return chain; }, then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve) };
   mocks.create.mockReturnValue({ from: () => chain });
 });
 const request = (query = "", origin = "capacitor://localhost") => new Request("https://app.test/api/mobile/v1/public-recipes" + query, { headers: { Origin: origin, Authorization: "Bearer ignored", Cookie: "private-session" } });
@@ -22,7 +22,8 @@ describe("未ログイン向けの自作公開メニュー", () => {
     expect(mocks.create).toHaveBeenCalledWith("https://example.supabase.co", "public-key", { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
     expect(mocks.is).toHaveBeenCalledWith("household_id", null);
     expect(mocks.is).toHaveBeenCalledWith("archived_at", null);
-    expect(mocks.contains).toHaveBeenCalledWith("meta", { visibility: "community", owner_original: true });
+    expect(mocks.contains).toHaveBeenCalledWith("meta", { visibility: "community" });
+    expect(mocks.or).toHaveBeenCalledWith("meta->>owner_original.eq.true,meta->>household_publication.eq.true");
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.get("access-control-allow-origin")).toBe("capacitor://localhost");
   });

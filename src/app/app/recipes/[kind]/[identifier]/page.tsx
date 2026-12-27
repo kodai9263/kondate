@@ -1,3 +1,5 @@
+import { RecipeSharingForm } from "@/components/features/recipes/RecipeSharingForm";
+import type { RecipeSharingState } from "../../../../../../shared/recipeSharing";
 import { RecipeSourceLink } from "@/components/features/recipe-sources/RecipeSourceLink";
 import { recipeSource, type RecipeSource } from "@/lib/recipes/sources";
 import { normalizeRecipeSelection, recipeSelectionDestination } from "@/lib/billing/firstWeek";
@@ -43,8 +45,11 @@ export default async function RecipeStepsPage({
     .eq("recipe_id", recipe.displayRecipeId)
     .order("position", { ascending: true });
   const steps = (stepRows ?? []) as RecipeStep[];
+  const sharingResult = kind === "custom" ? await supabase.rpc("household_recipe_sharing", {target_id:recipe.sourceRecipeId}) : null;
+  if(sharingResult?.error) throw new Error("公開状態を確認できませんでした。");
+  const sharing=sharingResult?.data as RecipeSharingState | null;
 
-  const { data: displayedRecipe } = await supabase.from("recipes").select("meta,servings_base").eq("id", recipe.displayRecipeId).maybeSingle();
+  const { data: displayedRecipe } = await supabase.from("recipes").select("meta,servings_base,archived_at").eq("id", recipe.displayRecipeId).maybeSingle();
   const displayMeta = (displayedRecipe?.meta ?? {}) as Record<string, unknown>;
   const { data: savedSource, error: sourceError } = await supabase.from("recipe_sources").select("recipe_id,provider_name,author_name,source_url,video_start_seconds").eq("recipe_id", recipe.sourceRecipeId).maybeSingle();
   if (sourceError) throw new Error("提供元を取得できませんでした。");
@@ -58,7 +63,7 @@ export default async function RecipeStepsPage({
       <header className="mt-4 border-b border-kondate-line pb-5">
         <div className="flex flex-wrap items-center gap-2"><h1 className="font-mincho text-[26px] font-bold">{recipe.name}</h1>{kind === "community" ? <span className="rounded-sm bg-kondate-accentSoft px-2 py-1 text-xs text-kondate-accent">みんな</span> : null}{recipe.hasCustomization ? <span className="rounded-sm bg-kondate-doneSoft px-2 py-1 text-xs text-kondate-done">アレンジ済み</span> : null}</div>
         <p className="mt-1.5 text-sm text-kondate-muted">材料をそろえて、作り方を上から順番に進めてください。</p>
-        {normalizeRecipeSelection(`${kind}:${identifier}`) ? <div className="mt-4 flex flex-wrap gap-3"><Link href={recipeSelectionDestination(`${kind}:${identifier}`)} className={buttonClass({})}>この料理を献立に入れる</Link><Link href={recipeSelectionDestination(`${kind}:${identifier}`, true)} className={buttonClass({ variant: "secondary" })}>お気に入りに保存</Link></div> : null}
+        {!displayedRecipe?.archived_at && normalizeRecipeSelection(`${kind}:${identifier}`) ? <div className="mt-4 flex flex-wrap gap-3"><Link href={recipeSelectionDestination(`${kind}:${identifier}`)} className={buttonClass({})}>この料理を献立に入れる</Link><Link href={recipeSelectionDestination(`${kind}:${identifier}`, true)} className={buttonClass({ variant: "secondary" })}>お気に入りに保存</Link></div> : null}
         <div className="mt-3"><RecipeSourceLink source={attribution} /></div>
       </header>
 
@@ -76,7 +81,8 @@ export default async function RecipeStepsPage({
         notes={Array.isArray(displayMeta.recipe_notes) ? displayMeta.recipe_notes.filter((note): note is string => typeof note === "string") : []}
         scalable={displayMeta.recipe_detail_version === 2 && !recipe.hasCustomization && kind !== "custom"}
       />
-      <details className="mt-8 border-t border-kondate-line pt-5" open={Boolean(query.error)}>
+      {sharing && <RecipeSharingForm recipeId={recipe.sourceRecipeId} sharing={sharing}/>}
+      {displayedRecipe?.archived_at ? <p className="mt-8">公開を終了した料理です。保存済みの献立の内容を表示しています。</p> : <details className="mt-8 border-t border-kondate-line pt-5" open={Boolean(query.error)}>
         <summary className="cursor-pointer text-sm font-semibold">わが家の作り方にアレンジする</summary>
         <p className="mt-3 text-sm leading-7 text-kondate-muted">1行が1つの工程です。行の順番を変えると、今日の手順にも同じ順番で表示されます。材料の分量はそのままなので、工程だけで材料や分量を変えないでください。</p>
       <form action={saveRecipeSteps} className="mt-6 space-y-6">
@@ -87,7 +93,7 @@ export default async function RecipeStepsPage({
         <StepField label="夜の手順" name="eveningSteps" steps={stepsForPhase(steps, "evening")} />
         <PendingButton>工程を保存</PendingButton>
       </form>
-      </details>
+      </details>}
 
       {kind !== "custom" && recipe.hasCustomization ? <form action={resetRecipeSteps} className="mt-8 border-t border-kondate-line pt-6">
         <input type="hidden" name="kind" value={kind} />
@@ -126,7 +132,6 @@ export default async function RecipeStepsPage({
       .select("id,name,meta")
       .eq("id", recipeId)
       .is("household_id", null)
-      .is("archived_at", null)
       .contains("meta", { visibility: "community" })
       .maybeSingle();
     if (!source) return null;

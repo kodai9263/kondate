@@ -83,7 +83,7 @@ export function GuestApp({ onLogin }: { onLogin: () => void }) {
     <p className="read-only-note guest-mode-note">登録なしで利用中 · この端末に保存</p>
     <section className="guest-page">
       <div className="page-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1></div>
-      {(tab === "menu" || tab === "planner") && <div className="hint"><p role="status">{publicStatus || "公開された自作メニューも表示しています。"}</p><button type="button" className="text-button" onClick={() => setPublicRefresh(value => value + 1)}>公開メニューを再読み込み</button></div>}
+      {(tab === "menu" || tab === "planner") && <div className="hint"><p role="status">{publicStatus || "みんなが公開したメニューも表示しています。"}</p><button type="button" className="text-button" onClick={() => setPublicRefresh(value => value + 1)}>公開メニューを再読み込み</button></div>}
       {loaded.error ? <section className="card" role="alert"><p>{loaded.error}</p><button type="button" className="secondary-button" onClick={() => {
         try { const data = readGuestState(localStorage); current.current = data; setState(data); setLoaded({ data, error: "" }); }
         catch { setError("まだ読み込めませんでした。元のデータは変更していません。"); }

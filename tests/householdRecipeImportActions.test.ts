@@ -18,7 +18,7 @@ describe("家族向けURL登録の認証と保存", () => {
    await expect(createRecipe(form())).rejects.toThrow("error=import_paused");
    expect(mock.rpc).not.toHaveBeenCalled();
  });
- it("全体公開は保存しない", async () => {
+ it("確認のない全体公開は保存しない", async () => {
    const data=form(); data.set("visibility","community");
    await expect(createRecipe(data)).rejects.toThrow("error=publish"); expect(mock.rpc).not.toHaveBeenCalled();
  });
@@ -39,4 +39,26 @@ it("確認済みの対応URLを出典とともに保存し、失敗は再試行�
  expect(mock.rpc.mock.calls[0][1].fields).toMatchObject({sourceUrl:data.get("sourceUrl"),sourceServingsText:"3〜4人分",servings:2,importConfirmed:"yes"});
  mock.rpc.mockRejectedValue(new Error("connection")); expect(await saveRecipe(data)).toMatchObject({ok:false,code:"save"});
  data.delete("importConfirmed"); expect(await saveRecipe(data)).toMatchObject({ok:false,code:"import_paused"});
+});
+
+it("手入力の自作確認付き公開は本文と公開先を一括保存する", async()=>{
+ const data=form();data.delete("sourceUrl");data.set("visibility","community");data.set("publicationVersion","0");data.set("publicationConfirmed","yes");
+ expect((await saveRecipe(data)).ok).toBe(true);
+ expect(mock.rpc.mock.calls[0][0]).toBe("save_household_recipe_with_rights");
+ expect(mock.rpc.mock.calls[0][1]).toMatchObject({visibility:"community",expected_publication_version:0,rights_confirmed:true});
+});
+
+
+it("写真取り込みも明示確認付きで公開し、確認なしでは保存しない",async()=>{
+ const data=form();data.delete("sourceUrl");data.set("importMethod","photo");data.set("visibility","community");data.set("publicationVersion","0");
+ expect((await saveRecipe(data)).ok).toBe(false);expect(mock.rpc).not.toHaveBeenCalled();
+ data.set("publicationConfirmed","yes");expect((await saveRecipe(data)).ok).toBe(true);
+ expect(mock.rpc.mock.calls[0][0]).toBe("save_household_recipe_with_rights");
+ expect(mock.rpc.mock.calls[0][1]).toMatchObject({rights_confirmed:true,fields:{importMethod:"photo"}});
+});
+it("URLの取り込み確認だけでは公開せず、公開権利の確認を別に要求する",async()=>{
+ const data=form();data.set("sourceUrl","https://www.kikkoman.co.jp/homecook/search/recipe/00002478/");data.set("sourceServingsText","2人分");data.set("visibility","community");data.set("publicationVersion","0");
+ expect((await saveRecipe(data)).ok).toBe(false);expect(mock.rpc).not.toHaveBeenCalled();
+ data.set("publicationConfirmed","yes");expect((await saveRecipe(data)).ok).toBe(true);
+ expect(mock.rpc.mock.calls[0][1]).toMatchObject({rights_confirmed:true,fields:{sourceUrl:data.get("sourceUrl"),importConfirmed:"yes"}});
 });

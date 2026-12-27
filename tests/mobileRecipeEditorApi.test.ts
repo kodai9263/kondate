@@ -39,3 +39,52 @@ it('対応元の確認済み取り込みを保存し、未確認・未対応の�
  expect((await POST(request({...payload,fields:{...fields,...source}}))).status).toBe(200);
  for(const bad of [{...source,importConfirmed:undefined},{...source,sourceUrl:'https://www.sbfoods.co.jp/recipe/1'},{...source,sourceServingsText:undefined}])expect((await POST(request({...payload,fields:{...fields,...bad}}))).status).toBe(400);
 });
+
+describe("レシピの公開先",()=>{
+ it("確認済みの公開と本文を一つのRPCで保存する",async()=>{
+  expect((await POST(request({...payload,sharing:{visibility:"community",version:2,confirmed:true}}))).status).toBe(200);
+  expect(mocks.rpc).toHaveBeenCalledWith("save_household_recipe_with_sharing",{target_id:id,request_id:payload.requestId,expected_revision:null,fields,visibility:"community",expected_publication_version:2,original_confirmed:true});
+ });
+ it("初期の家族限定保存と公開停止も同じRPCで渡す",async()=>{
+  expect((await POST(request({...payload,sharing:{visibility:"household",version:3,confirmed:false}}))).status).toBe(200);
+  expect(mocks.rpc.mock.calls[0][1]).toMatchObject({visibility:"household",expected_publication_version:3,original_confirmed:false});
+ });
+ it("公開の確認漏れ・不正な版・未対応の公開先を拒否する",async()=>{
+  for(const sharing of [{visibility:"community",version:0,confirmed:false},{visibility:"household",version:-1,confirmed:false},{visibility:"all",version:0,confirmed:true}])expect((await POST(request({...payload,sharing}))).status).toBe(400);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+ });
+ it("公開状態の競合を成功にしない",async()=>{
+  mocks.rpc.mockResolvedValue({error:{message:"publication_changed"}});
+  expect((await POST(request({...payload,sharing:{visibility:"community",version:0,confirmed:true}}))).status).toBe(409);
+  expect(mocks.revalidate).not.toHaveBeenCalled();
+ });
+ it("編集画面へ保存済みの公開先を返す",async()=>{
+  mocks.rpc.mockResolvedValue({data:{fields,revision:"a".repeat(32),sharing:{visibility:"community",version:2,canPublish:true}},error:null});
+  const result=await GET(new Request(`https://app.test/api/mobile/v1/recipes/editor?id=${id}`));
+  expect((await result.json()).sharing).toMatchObject({visibility:"community",version:2});
+  expect(mocks.rpc).toHaveBeenCalledWith("household_recipe_editor_with_sharing",{target_id:id});
+ });
+});
+
+
+describe("取り込みレシピの公開権利",()=>{
+ it.each([{importMethod:"photo"},{sourceUrl:"https://www.kikkoman.co.jp/homecook/search/recipe/00002478/",sourceServingsText:"2人分",importConfirmed:"yes"}])("確認した取り込み原稿を公開用RPCへ渡す: %j",async origin=>{
+  const sharing={visibility:"community",version:0,confirmed:true,rightsConfirmed:true};
+  expect((await POST(request({...payload,fields:{...fields,...origin},sharing}))).status).toBe(200);
+  expect(mocks.rpc.mock.calls[0][0]).toBe("save_household_recipe_with_rights");
+  expect(mocks.rpc.mock.calls[0][1]).toMatchObject({rights_confirmed:true,fields:origin});
+ });
+ it("新しい公開リクエストで権利未確認を拒否する",async()=>{
+  expect((await POST(request({...payload,sharing:{visibility:"community",version:0,confirmed:true,rightsConfirmed:false}}))).status).toBe(400);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+ });
+ it("家族限定保存には権利確認を要求しない",async()=>{
+  expect((await POST(request({...payload,fields:{...fields,importMethod:"photo"},sharing:{visibility:"household",version:0,confirmed:false,rightsConfirmed:false}}))).status).toBe(200);
+  expect(mocks.rpc.mock.calls[0][1]).toMatchObject({visibility:"household",rights_confirmed:false});
+ });
+ it("DBで保留と判定された場合は公開成功にしない",async()=>{
+  mocks.rpc.mockResolvedValue({error:{message:"publication_held"}});
+  expect((await POST(request({...payload,sharing:{visibility:"community",version:0,confirmed:true,rightsConfirmed:true}}))).status).toBe(400);
+  expect(mocks.revalidate).not.toHaveBeenCalled();
+ });
+});

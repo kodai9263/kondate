@@ -22,9 +22,9 @@ update public.recipes set meta='{}' where id='20000000-0000-4000-8000-0000000000
 set role authenticated;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000092',false);
 do $$ begin
-  begin perform public.recipe_publication_preview('20000000-0000-4000-8000-000000000091'); raise exception 'family preview accepted'; exception when insufficient_privilege then null; end;
-  begin perform public.publish_original_recipe('20000000-0000-4000-8000-000000000091','x',0,true); raise exception 'family publish accepted'; exception when insufficient_privilege then null; end;
-  begin perform public.withdraw_original_recipe('20000000-0000-4000-8000-000000000091',1); raise exception 'family withdraw accepted'; exception when insufficient_privilege then null; end;
+  perform public.recipe_publication_preview('20000000-0000-4000-8000-000000000091');
+  begin perform public.publish_original_recipe('20000000-0000-4000-8000-000000000091','x',0,true); raise exception 'stale family publish accepted'; exception when raise_exception then if sqlerrm not in ('publication_changed','family_access_required') then raise; end if; end;
+  begin perform public.withdraw_original_recipe('20000000-0000-4000-8000-000000000091',1); raise exception 'stale family withdraw accepted'; exception when raise_exception then if sqlerrm<>'publication_changed' then raise; end if; end;
 end $$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000091',false);
 do $$ declare snapshot_id uuid; preview jsonb; begin
@@ -78,7 +78,7 @@ do $$ begin
   if exists(select 1 from public.recipe_steps where text='まだ公開しない変更') then raise exception 'withdrawn child leaked'; end if;
 end $$;
 reset role;
-update public.recipe_content_holds set review_key='independent-review' where recipe_id in(select public_recipe_id from public.recipe_publications);
+insert into public.recipe_content_holds(recipe_id,household_id,recipe_name,review_key) select r.id,null,r.name,'independent-review' from public.recipes r join public.recipe_publications p on p.public_recipe_id=r.id on conflict(recipe_id) do update set review_key='independent-review';
 set role authenticated;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000091',false);
 do $$ begin
@@ -111,4 +111,4 @@ set role anon;
 do $$ begin if exists(select 1 from public.recipes where name='公開検証の自作料理') then raise exception 'deleted original still public'; end if; end $$;
 reset role;
 rollback;
-select '管理者限定・外部来歴の保持・匿名閲覧・更新・取消・原本保持・二重公開拒否・別保留保持・削除連動: 成功' as result;
+select '家族内の公開管理・外部来歴の保持・匿名閲覧・更新・取消・原本保持・二重公開拒否・別保留保持・削除連動: 成功' as result;

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecipeSharingFields } from "../../../../shared/RecipeSharingFields";
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { importRecipeFromUrl, saveRecipe } from "@/app/app/recipes/new/actions";
@@ -93,7 +94,7 @@ export function RecipeForm({ userId }: { userId: string }) {
     </form>
     <RecipePhotoImport key={`${userId}:${photoRevision}`} userId={userId} endpoint="/api/recipes/photo-import" disabled={busy || !!pending || !online} onBusyChange={photoBusyChanged} onApply={applyPhoto} />
     {!online && <p role="status" className="text-sm">通信を戻してから読み取り・保存してください。</p>}
-    <p className="text-sm leading-7 text-kondate-muted">保存したメニューは、ご自身と同じ家族グループのメンバーが利用できます。外部サイトを参考にする場合は、利用条件を確認し、保存・利用が認められている範囲で入力してください。写真や紹介文の無断転載はお控えください。</p>
+    <p className="text-sm leading-7 text-kondate-muted">初期状態は「わが家だけ」です。公開する権利を確認した料理は、公開先を選んでほかの利用者にも共有できます。外部サイトを参考にする場合は、利用条件を確認し、保存・利用が認められている範囲で入力してください。写真や紹介文の無断転載はお控えください。</p>
     <form ref={form} onSubmit={event => void save(event)} className="space-y-5" onChange={() => { if (form.current) form.current.dataset.dirty = "true"; }}>
       <fieldset className="space-y-5" disabled={busy || photoBusy || !!pending || !online}>
         <label className="block text-sm font-semibold">料理名（必須）<input className={inputClass} name="name" required maxLength={80} /></label>
@@ -113,6 +114,7 @@ export function RecipeForm({ userId }: { userId: string }) {
           <label className="block"><input type="checkbox" name="importConfirmed" value="yes" required /> 材料・分量・人数・作り方と、保存・利用できる範囲を確認しました</label>
         </div>}
       </fieldset>
+      <RecipeSharingFields disabled={busy||photoBusy||!!pending||!online}/>
       {message && <p role="status" className="text-sm leading-7">{message}</p>}
       <button type="submit" className={buttonClass} disabled={busy || photoBusy || !online}>{busy ? "処理中…" : pending ? "同じ内容で保存を確認" : "わが家のメニューに保存"}</button>
     </form>

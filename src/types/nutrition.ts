@@ -13,6 +13,7 @@ export type Nutrition = {
 export type NutritionRecipe = {
   id: string;
   detailIdentifier?: string;
+  recipeIdentity?: {sourceId?:string;catalogId?:string;sourceUrl?:string;stepsText?:string};
   name: string;
   side: string;
   cookMinutes: number;

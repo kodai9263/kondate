@@ -3,6 +3,12 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      recipe_publication_versions: {
+        Row: {public_recipe_id:string;source_recipe_id:string|null;household_id:string|null;created_at:string};
+        Insert: {public_recipe_id:string;source_recipe_id?:string|null;household_id?:string|null;created_at?:string};
+        Update: {source_recipe_id?:string|null;household_id?:string|null};
+        Relationships: [];
+      };
       household_recipe_exclusions: {
         Row: { household_id: string; recipe_key: string; created_by: string | null; created_at: string };
         Insert: { household_id: string; recipe_key: string; created_by?: string | null; created_at?: string };
@@ -272,6 +278,11 @@ export type Database = {
     };
     Functions: {
       configure_first_week: { Args: { start_input: string; adults: number; children: number; allergens: string[] }; Returns: undefined };
+      publish_recipe_with_rights: { Args: { target_id: string; expected_revision: string; expected_version: number; rights_confirmed: boolean }; Returns: string };
+      save_household_recipe_with_rights: { Args: { target_id: string; request_id: string; expected_revision: string | null; fields: Json; visibility: string; expected_publication_version: number; rights_confirmed: boolean }; Returns: string };
+      household_recipe_sharing: { Args: { target_id: string }; Returns: Json };
+      household_recipe_editor_with_sharing: { Args: { target_id: string }; Returns: Json };
+      save_household_recipe_with_sharing: { Args: { target_id: string; request_id: string; expected_revision: string | null; fields: Json; visibility: string; expected_publication_version: number; original_confirmed: boolean }; Returns: string };
       household_recipe_editor: { Args: { target_id: string }; Returns: Json };
       reserve_household_recipe_import: { Args: Record<string, never>; Returns: boolean };
       save_household_recipe_editor: { Args: { target_id: string; request_id: string; expected_revision: string | null; fields: Json }; Returns: string };
