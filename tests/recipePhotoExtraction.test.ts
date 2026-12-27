@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { extractRecipeFromPhoto, validateRecipePhotoImage } from "@/lib/recipes/photoImport";
+import { extractRecipeFromPhoto, validateRecipePhotoImage, validateRecipePhotoImages } from "@/lib/recipes/photoImport";
 
 const image = `data:image/png;base64,${Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]).toString("base64")}`;
 const draft = {
@@ -32,6 +32,13 @@ describe("レシピ画像の入力検証", () => {
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it("各画像が上限内でも、合計2MBを超えたら送信しない", () => {
+    const bytes = Buffer.alloc(800 * 1024); bytes.set([255, 216, 255, 224]);
+    const large = `data:image/jpeg;base64,${bytes.toString("base64")}`;
+    expect(() => validateRecipePhotoImages([large, large])).not.toThrow();
+    expect(() => validateRecipePhotoImages([large, large, large])).toThrow("image_too_large");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it("2MBを超える画像はAPIへ送らない", async () => {
     const oversized = `data:image/png;base64,${Buffer.alloc(2 * 1024 * 1024 + 1).toString("base64")}`;
     await expect(extractRecipeFromPhoto(oversized)).rejects.toMatchObject({ code: "image_too_large", status: 413 });
@@ -53,6 +60,15 @@ describe("レシピ画像の読み取り", () => {
     expect(body.input[0].content[1]).toEqual({ type: "input_image", image_url: image, detail: "high" });
     expect(body.text.format.strict).toBe(true);
     expect(body).not.toHaveProperty("tools");
+  });
+  it("3枚を順序通り1回のAPI呼び出しで送り、重複と別料理の混在の扱いを指示する", async () => {
+    const jpeg = "data:image/jpeg;base64,/9j/AA==";
+    await extractRecipeFromPhoto([image, jpeg, image]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.input[0].content.filter((item: { type: string }) => item.type === "input_image").map((item: { image_url: string }) => item.image_url)).toEqual([image, jpeg, image]);
+    expect(body.instructions).toContain("重複させず");
+    expect(body.instructions).toContain("異なる料理のレシピが混ざっている場合はisRecipe=false");
   });
   it.each([
     ["半角数字とピリオド", "1. トマトを切る\n2. 卵を溶く\n3. 炒める"],

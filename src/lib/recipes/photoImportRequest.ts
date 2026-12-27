@@ -1,4 +1,4 @@
-import { extractRecipeFromPhoto, PhotoImportError, validateRecipePhotoImage } from "@/lib/recipes/photoImport";
+import { extractRecipeFromPhoto, PhotoImportError, validateRecipePhotoImage, validateRecipePhotoImages } from "@/lib/recipes/photoImport";
 import { assertRecipePhotoImportEnabled, reserveRecipePhotoImport, finishRecipePhotoImport } from "@/lib/recipes/photoImportQuota";
 
 const maxRequestBytes = 3 * 1024 * 1024;
@@ -42,10 +42,11 @@ async function readPhotoImportBody(request: Request): Promise<unknown> {
 export async function createRecipePhotoDraft(request: Request, authenticatedUserId: string) {
   const body = await readPhotoImportBody(request);
   if (typeof body !== "object" || body === null || Array.isArray(body)
-    || Object.keys(body).length !== 1 || !("image" in body)) {
+    || Object.keys(body).length !== 1 || (!("image" in body) && !("images" in body))) {
     throw new PhotoImportError("invalid_image", 400);
   }
-  const image = validateRecipePhotoImage(body.image);
+  // 配信済みの旧アプリが送る単一画像も引き続き受け付ける。
+  const image = "images" in body ? validateRecipePhotoImages(body.images) : validateRecipePhotoImage(body.image);
   assertRecipePhotoImportEnabled();
   const reservation = await reserveRecipePhotoImport(authenticatedUserId);
   try {

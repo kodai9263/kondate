@@ -12,17 +12,17 @@ import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MenuEditor} from './mobile/src/MenuEditor';
 function Preview(){
- const [revision,setRevision]=useState(0);const [saved,setSaved]=useState(null);const [state,setState]=useState({imports:0,urlImports:0,saves:0});
+ const [revision,setRevision]=useState(0);const [saved,setSaved]=useState(null);const [state,setState]=useState({imports:0,urlImports:0,saves:0,lastImageCount:0});
  const [online,setOnline]=useState(true);const [token,setToken]=useState(0);const [account,setAccount]=useState("preview-user-a");
  useEffect(()=>{const timer=setInterval(()=>fetch('/__state').then(r=>r.json()).then(setState),300);return()=>clearInterval(timer);},[]);
  return <main style={{maxWidth:640,margin:'0 auto',padding:16}}>
   <aside style={{padding:12,background:'#edf4f9',marginBottom:16}}><strong>画面検証用（外部通信なし）</strong>
   <label>読み取りの応答<select defaultValue='success' onChange={e=>void fetch('/__mode',{method:'POST',body:e.target.value})}><option value='success'>成功</option><option value='failure'>失敗</option><option value='delayed'>遅い応答</option><option value='save-unknown'>保存結果不明</option></select></label>
-  <p role='status'>写真読み取り回数：{state.imports}／URL読み取り回数：{state.urlImports}／保存回数：{state.saves}</p>
+  <p role='status'>写真読み取り回数：{state.imports}／URL読み取り回数：{state.urlImports}／保存回数：{state.saves}／直近の送信枚数：{state.lastImageCount}</p>
   <label><input type='checkbox' checked={online} onChange={e=>setOnline(e.target.checked)}/>オンライン</label>
   <button type='button' className='secondary-button' onClick={()=>setToken(v=>v+1)}>認証を更新する</button>
   <label>確認用アカウント<select value={account} onChange={e=>setAccount(e.target.value)}><option value='preview-user-a'>利用者A</option><option value='preview-user-b'>利用者B</option></select></label>
-  <button type='button' className='secondary-button' onClick={async()=>{const response=await fetch('/fixture.png');const file=new File([await response.blob()],'recipe-photo.png',{type:'image/png'});const transfer=new DataTransfer();transfer.items.add(file);const input=document.querySelector('input[type=file]');if(input){input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));}}}>確認用画像を選ぶ</button>
+  {[1,2,3,4].map(count=><button key={count} type='button' className='secondary-button' onClick={async()=>{const response=await fetch('/fixture.png');const blob=await response.blob();const transfer=new DataTransfer();for(let i=1;i<=count;i++)transfer.items.add(new File([blob],'recipe-'+i+'.png',{type:'image/png'}));const input=document.querySelector('input[type=file]');if(input){input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));}}}>確認用画像を{count}枚追加</button>)}
   <button type='button' className='secondary-button' onClick={()=>{setRevision(v=>v+1);setSaved(null);}}>登録画面を開き直す</button></aside>
   {saved?<><h1>保存した内容</h1><pre aria-label='保存内容' style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(saved,null,2)}</pre></>:<MenuEditor key={revision} id={null} userId={account} accessToken={'preview-token-not-real-'+token} online={online} onClose={()=>setRevision(v=>v+1)} onSaved={()=>void fetch('/__state').then(r=>r.json()).then(v=>setSaved(v.saved))}/>}
  </main>;
@@ -32,7 +32,7 @@ createRoot(document.getElementById('root')).render(<Preview/>);`, loader: "tsx",
   alias: { react: dirname(require.resolve("react/package.json")), "react-dom": dirname(require.resolve("react-dom/package.json")) },
   define: { "import.meta.env.VITE_API_BASE_URL": '""' },
 });
-const state = { imports: 0, urlImports: 0, saves: 0, saved: null, saveRequests: [] };
+const state = { imports: 0, urlImports: 0, saves: 0, lastImageCount: 0, saved: null, saveRequests: [] };
 let mode = "success";
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${port}`);
@@ -41,8 +41,8 @@ createServer(async (req, res) => {
   if (url.pathname === "/__mode") { let raw=""; for await (const chunk of req) raw+=chunk; mode=raw; return json({mode}); }
   if (url.pathname === "/api/mobile/v1/recipes/photo-import") {
     let raw=""; for await (const chunk of req) raw+=chunk;
-    const body=JSON.parse(raw); if(!body.image?.startsWith("data:image/jpeg;base64,"))return json({error:"invalid_image"},400);
-    state.imports+=1; const chosenMode=mode;
+    const body=JSON.parse(raw); if(!(body.images??[body.image]).every(image=>image?.startsWith("data:image/jpeg;base64,")))return json({error:"invalid_image"},400);
+    state.imports+=1; state.lastImageCount=(body.images??[body.image]).length; const chosenMode=mode;
     await new Promise(resolve=>setTimeout(resolve,chosenMode==='delayed'?5000:800));
     if(chosenMode==='failure')return json({error:"photo_import_failed"},502);
     return json({version:1,draft:{name:"卵とトマトの炒め物",ingredients:"卵 2個\nトマト 1個\n塩 少々",steps:"トマトを切る\n卵を溶く\nフライパンで炒める",servings:2,cookMinutes:null,proteinSource:"egg",warnings:["全体の調理時間を確認して入力してください。"]}});

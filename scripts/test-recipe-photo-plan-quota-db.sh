@@ -45,6 +45,12 @@ create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
 create schema auth;
+create schema kondate_private;
+grant usage on schema kondate_private to service_role;
+-- 利用権限の実装はtest-individual-plans-db.shで実際のスキーマと合わせて検証する。
+create function kondate_private.access_for_user(uuid) returns jsonb language sql as $$ select '{"canAccess":true}'::jsonb $$;
+revoke all on function kondate_private.access_for_user(uuid) from public;
+grant execute on function kondate_private.access_for_user(uuid) to service_role;
 create table auth.users (id uuid primary key);
 create table public.households (id uuid primary key);
 create table public.profiles (id uuid primary key references auth.users(id), household_id uuid references public.households(id));
@@ -60,6 +66,7 @@ view_source = Path("supabase/migrations/20261031063743_apple_family_subscription
 sql(view_source[view_source.index("create view public.household_billing_access"):view_source.index("create or replace function public.household_has_active_subscription")])
 sql(Path("supabase/migrations/20261206022532_recipe_photo_import_limits.sql").read_text())
 sql(Path("supabase/migrations/20261208214408_recipe_photo_plan_quota.sql").read_text())
+sql(Path("supabase/migrations/20261227042750_recipe_photo_unlimited_users.sql").read_text())
 passed("既存migrationと実際の契約ビューに新migrationを適用")
 
 import json
@@ -158,6 +165,13 @@ with ThreadPoolExecutor(max_workers=20) as pool: results=list(pool.map(reserve,u
 assert len([v for v in results if 'reservationId' in v])==50
 assert len([v for v in results if v.get('error')=='photo_import_service_limit'])==12
 passed("全体62並列でも送信50回まで、失敗返却で全体枠は増えない")
+
+reset()
+sql(f"insert into kondate_private.recipe_photo_unlimited_users(user_id) values ('{users[0]}');")
+with ThreadPoolExecutor(max_workers=20) as pool: results=list(pool.map(reserve,[users[0]]*62))
+assert len([v for v in results if v.get('tier')=='unlimited'])==50
+assert len([v for v in results if v.get('error')=='photo_import_service_limit'])==12
+passed("無制限対象の62並列要求も全体50回で停止、個人3回・月30回は適用しない")
 
 assert_sql("date_trunc('month', timestamptz '2027-01-31 14:59:59+00' at time zone 'Asia/Tokyo')::date = date '2027-01-01'", '月末')
 assert_sql("date_trunc('month', timestamptz '2027-01-31 15:00:00+00' at time zone 'Asia/Tokyo')::date = date '2027-02-01'", '月初')

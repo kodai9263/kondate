@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseRecipePhotoResponse, readRecipePhoto, recipePhotoDimensions, recipePhotoWarnings, validateRecipePhotoFile } from "../shared/recipePhotoClient";
+import { prepareRecipePhotos, parseRecipePhotoResponse, readRecipePhoto, recipePhotoDimensions, recipePhotoWarnings, validateRecipePhotoFile } from "../shared/recipePhotoClient";
 
 const draft = { name: "豆腐の炒め物", ingredients: "豆腐 1丁", steps: "豆腐を炒める", servings: null, cookMinutes: null, proteinSource: null, warnings: ["人数を確認してください。"] };
 afterEach(() => vi.unstubAllGlobals());
@@ -41,6 +41,46 @@ describe("写真取り込みの端末処理", () => {
     await readRecipePhoto("https://app.test/api/mobile/v1/recipes/photo-import", "data:image/jpeg;base64,image", signal, "test-access-token");
     expect(fetcher.mock.calls[1][1]).toMatchObject({ credentials: "omit", headers: { Authorization: "Bearer test-access-token" } });
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ image: "data:image/jpeg;base64,image" });
+  });
+
+  it("空配列と4枚以上は画像処理前に拒否する", async () => {
+    const photo = new File(["image"], "recipe.png", { type: "image/png" });
+    await expect(prepareRecipePhotos([], new AbortController().signal)).rejects.toThrow("1〜3枚");
+    await expect(prepareRecipePhotos([photo, photo, photo, photo], new AbortController().signal)).rejects.toThrow("1〜3枚");
+  });
+
+  it("3枚の圧縮予算を合計2MB以内に分け、途中中止時は次の画像を処理しない", async () => {
+    const toDataURL = vi.fn().mockImplementation((_type: string, quality: number) => "data:image/jpeg;base64," + "A".repeat(quality > 0.6 ? 1_000_000 : 800_000));
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
+    let decodes = 0;
+    vi.stubGlobal("Image", class {
+      naturalWidth = 1600; naturalHeight = 1200;
+      onload: (() => void) | null = null; onerror: (() => void) | null = null;
+      set src(value: string) { if (value) { decodes++; queueMicrotask(() => this.onload?.()); } }
+    });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillRect() {}, drawImage() {} }), toDataURL }) });
+    const photo = new File(["image"], "recipe.png", { type: "image/png" });
+    try {
+      const images = await prepareRecipePhotos([photo, photo, photo], new AbortController().signal);
+      expect(images).toHaveLength(3);
+      expect(images.reduce((total, image) => total + Math.ceil(image.split(",")[1].length * 3 / 4), 0)).toBeLessThanOrEqual(2 * 1024 * 1024);
+      expect(toDataURL).toHaveBeenCalledTimes(9);
+      expect(decodes).toBe(3);
+      const abort = new AbortController();
+      toDataURL.mockImplementation(() => { abort.abort(); return "data:image/jpeg;base64,AAAA"; });
+      await expect(prepareRecipePhotos([photo, photo], abort.signal)).rejects.toMatchObject({ name: "AbortError" });
+      expect(decodes).toBe(4);
+    } finally { revoke.mockRestore(); create.mockRestore(); }
+  });
+
+  it("複数画像を選択順に1リクエストで送信する", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ version: 1, draft }));
+    vi.stubGlobal("fetch", fetcher);
+    const images = ["first", "second", "third"];
+    await readRecipePhoto("/photo", images, new AbortController().signal);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ images });
   });
 
   it.each([
