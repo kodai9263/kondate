@@ -1,6 +1,7 @@
 import { MenuEditor } from "./MenuEditor";
 import { useEffect, useRef, useState } from "react";
 import { loadMenu, type MenuItem, type MenuResponse } from "./menu";
+import { RecipeIngredients, RecipeStepText } from "../../shared/RecipeIngredients";
 
 export function Menu({ userId, accessToken, online, onSaved }: { userId: string | null; accessToken: string; online: boolean; onSaved?: () => void }) {
   const [editor, setEditor] = useState<{id: string | null} | null>(null);
@@ -58,9 +59,9 @@ export function Menu({ userId, accessToken, online, onSaved }: { userId: string 
       {data?.items && <><p className="read-only-note">{items.length}品</p><div className="menu-list">{items.map((item) => <button className="menu-card" type="button" key={`${item.kind}:${item.id}`} onClick={() => setSelected(item)}><span><strong>{item.name}</strong><small>{item.kind === "custom" ? "わが家 · " : ""}{item.customized ? "アレンジ済み · " : ""}材料・作り方を見る</small></span><span aria-hidden="true">›</span></button>)}</div>{!items.length && <p role="status">該当するメニューがありません。検索語や種類を変えてお試しください。</p>}</>}
     </>}
     {recipe && <>{recipe.kind === "custom" && <button className="secondary-button" type="button" disabled={!online||deleting} onClick={()=>setEditor({id:recipe.id})}>このメニューを編集</button>}<p className="read-only-note">{recipe.servings}人分{recipe.customized ? " · アレンジ済み" : ""}</p>
-      <section className="menu-detail"><h2>材料</h2>{recipe.ingredients.length ? <ul>{recipe.ingredients.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p>材料は登録されていません。</p>}</section>
+      <section className="menu-detail"><h2>材料</h2>{recipe.ingredients.length ? <RecipeIngredients lines={recipe.ingredients} /> : <p>材料は登録されていません。</p>}</section>
       {recipe.morning.length > 0 && <section className="menu-detail"><h2>朝の仕込み</h2><ol>{recipe.morning.map((line, index) => <li key={index}>{line}</li>)}</ol></section>}
-      <section className="menu-detail"><h2>作り方</h2>{recipe.steps.length ? <ol>{recipe.steps.map((line, index) => <li key={index}>{line}</li>)}</ol> : <p>作り方は登録されていません。</p>}</section>
+      <section className="menu-detail"><h2>作り方</h2>{recipe.steps.length ? <ol>{recipe.steps.map((line, index) => <li key={index}><RecipeStepText text={line} /></li>)}</ol> : <p>作り方は登録されていません。</p>}</section>
       {recipe.notes.length > 0 && <section className="menu-detail"><h2>メモ</h2>{recipe.notes.map((line, index) => <p key={index}>{line}</p>)}</section>}
       {recipe.kind === "custom" && <>
         <button className="secondary-button" type="button" disabled={!online||deleting} onClick={()=>{setDeleteError("");setConfirmDelete(true);}}>このメニューを削除</button>
