@@ -34,6 +34,14 @@ describe("写真の用途別調味料", () => {
     expect(parsed).toHaveLength(11);
     expect(parsed.some(item => /☆|★|つゆ|調味料/.test(item.name))).toBe(false);
   });
+  it("実写真で返された区切り文字なしの見出しとcc表記を保持する", () => {
+    const actual = ingredients.replaceAll("☆：", "☆").replaceAll("★：", "★").replaceAll("ml", "cc");
+    const value = expandRecipeSeasoningReferences(actual, steps);
+    expect(value.warnings).toEqual([]);
+    expect(value.steps).toContain("油揚げ用調味料（全量：水 100cc、みりん 大さじ1、砂糖 小さじ1、しょうゆ 大さじ1/2）");
+    expect(value.steps).toContain("つゆ（全量：水 300cc、みりん 大さじ2、しょうゆ 大さじ2、和風顆粒だし 小さじ1/4）");
+    expect(renderToStaticMarkup(<RecipeIngredients lines={actual.split("\n")} />)).toContain(">つゆ</h3>");
+  });
   it("半量・残り・順序・時間を変えず、記載の分量が全量であることを示す", () => {
     const value = expandRecipeSeasoningReferences(ingredients, "★の半量を入れ、2分煮る。残りの★を少しずつ加える。");
     expect(value.steps).toContain("つゆ（全量：水 300ml");
