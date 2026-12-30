@@ -38,7 +38,6 @@ export function RecipeImportControls({ accessToken, disabled, onImport, onBusy }
   }
   return <form className="menu-editor" onSubmit={event => void read(event)}>
     <label>レシピのURL<input type="url" required maxLength={2048} value={url} onChange={event => setUrl(event.target.value)} disabled={disabled || reading} /></label>
-    <p>キッコーマンの対応ページから材料・作り方を読み取ります。その他のサイトは下の欄へ入力・貼り付けできます。</p>
     <button className="secondary-button" disabled={disabled || reading}>材料・作り方を読み取る</button>
     {message && <p role="status">{message}</p>}
   </form>;

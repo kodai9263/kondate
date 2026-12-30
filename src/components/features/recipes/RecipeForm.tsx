@@ -89,7 +89,6 @@ export function RecipeForm({ userId }: { userId: string }) {
   return <div className="mt-6 space-y-6">
     <form onSubmit={event => void importUrl(event)} className="space-y-3 rounded-lg border border-kondate-line bg-white p-4">
       <label className="block text-sm font-semibold">レシピのURL<input type="url" className={inputClass} value={url} onChange={event => setUrl(event.target.value)} maxLength={2048} required disabled={busy || photoBusy || !!pending || !online} placeholder="https://www.kikkoman.co.jp/homecook/search/recipe/…" /></label>
-      <p className="text-sm text-kondate-muted">キッコーマンの対応ページから材料・作り方を読み取ります。その他のサイトは下の欄へ入力・貼り付けできます。</p>
       <button className={buttonClass} disabled={busy || photoBusy || !!pending || !online}>材料・作り方を読み取る</button>
     </form>
     <RecipePhotoImport key={`${userId}:${photoRevision}`} userId={userId} endpoint="/api/recipes/photo-import" disabled={busy || !!pending || !online} onBusyChange={photoBusyChanged} onApply={applyPhoto} />
