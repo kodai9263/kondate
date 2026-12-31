@@ -17,14 +17,14 @@ function Preview(){
  useEffect(()=>{const timer=setInterval(()=>fetch('/__state').then(r=>r.json()).then(setState),300);return()=>clearInterval(timer);},[]);
  return <main style={{maxWidth:640,margin:'0 auto',padding:16}}>
   <aside style={{padding:12,background:'#edf4f9',marginBottom:16}}><strong>画面検証用（外部通信なし）</strong>
-  <label>読み取りの応答<select defaultValue='success' onChange={e=>void fetch('/__mode',{method:'POST',body:e.target.value})}><option value='success'>成功</option><option value='failure'>失敗</option><option value='delayed'>遅い応答</option><option value='save-unknown'>保存結果不明</option></select></label>
+  <label>読み取りの応答<select defaultValue='success' onChange={e=>void fetch('/__mode',{method:'POST',body:e.target.value})}><option value='success'>有料・成功</option><option value='unpaid'>無料体験</option><option value='access-failure'>契約確認エラー</option><option value='failure'>失敗</option><option value='delayed'>遅い応答</option><option value='save-unknown'>保存結果不明</option></select></label>
   <p role='status'>写真読み取り回数：{state.imports}／URL読み取り回数：{state.urlImports}／保存回数：{state.saves}／直近の送信枚数：{state.lastImageCount}</p>
   <label><input type='checkbox' checked={online} onChange={e=>setOnline(e.target.checked)}/>オンライン</label>
   <button type='button' className='secondary-button' onClick={()=>setToken(v=>v+1)}>認証を更新する</button>
   <label>確認用アカウント<select value={account} onChange={e=>setAccount(e.target.value)}><option value='preview-user-a'>利用者A</option><option value='preview-user-b'>利用者B</option></select></label>
   {[1,2,3,4].map(count=><button key={count} type='button' className='secondary-button' onClick={async()=>{const response=await fetch('/fixture.png');const blob=await response.blob();const transfer=new DataTransfer();for(let i=1;i<=count;i++)transfer.items.add(new File([blob],'recipe-'+i+'.png',{type:'image/png'}));const input=document.querySelector('input[type=file]');if(input){input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));}}}>確認用画像を{count}枚追加</button>)}
   <button type='button' className='secondary-button' onClick={()=>{setRevision(v=>v+1);setSaved(null);}}>登録画面を開き直す</button></aside>
-  {saved?<><h1>保存した内容</h1><pre aria-label='保存内容' style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(saved,null,2)}</pre></>:<MenuEditor key={revision} id={null} userId={account} accessToken={'preview-token-not-real-'+token} online={online} onClose={()=>setRevision(v=>v+1)} onSaved={()=>void fetch('/__state').then(r=>r.json()).then(v=>setSaved(v.saved))}/>}
+  {saved?<><h1>保存した内容</h1><pre aria-label='保存内容' style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(saved,null,2)}</pre></>:<MenuEditor key={revision} id={null} userId={account} accessToken={'preview-token-not-real-'+token} online={online} onClose={()=>setRevision(v=>v+1)} onOpenPlans={()=>setSaved({移動先:"設定の個人・家族プラン"})} onSaved={()=>void fetch('/__state').then(r=>r.json()).then(v=>setSaved(v.saved))}/>}
  </main>;
 }
 createRoot(document.getElementById('root')).render(<Preview/>);`, loader: "tsx", resolveDir: process.cwd() },
@@ -40,6 +40,8 @@ createServer(async (req, res) => {
   if (url.pathname === "/__state") return json(state);
   if (url.pathname === "/__mode") { let raw=""; for await (const chunk of req) raw+=chunk; mode=raw; return json({mode}); }
   if (url.pathname === "/api/mobile/v1/recipes/photo-import") {
+    if(req.method==='GET') return mode==='access-failure' ? json({error:'photo_import_unavailable'},503) : json({version:1,canImport:mode!=='unpaid'});
+    if(mode==='unpaid')return json({error:'photo_import_paid_required'},403);
     let raw=""; for await (const chunk of req) raw+=chunk;
     const body=JSON.parse(raw); if(!(body.images??[body.image]).every(image=>image?.startsWith("data:image/jpeg;base64,")))return json({error:"invalid_image"},400);
     state.imports+=1; state.lastImageCount=(body.images??[body.image]).length; const chosenMode=mode;

@@ -1,3 +1,4 @@
+import { getHouseholdAccess } from "@/lib/billing/access";
 import { sameOriginRequest } from "@/lib/auth/requestOrigin";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { PhotoImportError } from "@/lib/recipes/photoImport";
@@ -18,7 +19,7 @@ async function authorizePhotoImport() {
     if (profileError) throw new PhotoImportError("photo_import_unavailable", 503);
     if (!profile?.household_id) throw new PhotoImportError("family_access_required", 403);
 
-    return user.id;
+    return { userId: user.id, supabase };
   } catch (error) {
     if (error instanceof PhotoImportError) throw error;
     throw new PhotoImportError("photo_import_unavailable", 503);
@@ -27,7 +28,15 @@ async function authorizePhotoImport() {
 
 export function OPTIONS(request: Request) {
   return new Response(null, { status: sameOriginRequest(request) ? 204 : 403,
-    headers: { ...noStore, Allow: "POST, OPTIONS" } });
+    headers: { ...noStore, Allow: "GET, POST, OPTIONS" } });
+}
+
+export async function GET() {
+  try {
+    const { supabase } = await authorizePhotoImport();
+    const access = await getHouseholdAccess(supabase);
+    return Response.json({ version: 1, canImport: access.canImportPhotos }, { headers: noStore });
+  } catch (error) { return recipePhotoFailure(error, noStore); }
 }
 
 export async function POST(request: Request) {
@@ -35,7 +44,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "origin_not_allowed" }, { status: 403, headers: noStore });
   }
   try {
-    const userId = await authorizePhotoImport();
+    const { userId } = await authorizePhotoImport();
     return Response.json(await createRecipePhotoDraft(request, userId), { headers: noStore });
   } catch (error) {
     return recipePhotoFailure(error, noStore);

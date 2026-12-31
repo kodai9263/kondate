@@ -25,7 +25,6 @@ export async function POST(request: Request) {
   }
 
   if (context.access.hasPaidPlan) return NextResponse.json({ error: "subscription_already_active" }, { status: 409 });
-  if (context.access.trialActive) return NextResponse.json({ error: "trial_active" }, { status: 403 });
   if (!context.access.canPurchase) return NextResponse.json({ error: "purchase_not_allowed" }, { status: 403 });
 
   const plan = getPaidPlan(parsed.data.planId);

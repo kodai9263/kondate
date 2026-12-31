@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { loadMenu, type MenuItem, type MenuResponse } from "./menu";
 import { RecipeIngredients, RecipeStepText } from "../../shared/RecipeIngredients";
 
-export function Menu({ userId, accessToken, online, onSaved }: { userId: string | null; accessToken: string; online: boolean; onSaved?: () => void }) {
+export function Menu({ userId, accessToken, online, onSaved, onOpenPlans }: { userId: string | null; accessToken: string; online: boolean; onSaved?: () => void; onOpenPlans?: () => void }) {
   const [editor, setEditor] = useState<{id: string | null} | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -44,7 +44,7 @@ export function Menu({ userId, accessToken, online, onSaved }: { userId: string 
     } catch(cause) { setDeleteError(cause instanceof Error ? cause.message : "削除できませんでした。"); }
     finally { deleteLock.current=false; setDeleting(false); }
   }
-  if(editor) return <MenuEditor key={editor.id ?? "new"} id={editor.id} userId={userId} accessToken={accessToken} online={online} onClose={() => { setEditor(null); setEpoch(value=>value+1); }} onSaved={() => { setEditor(null); setSelected(null); setEpoch(value=>value+1); setNotice("メニューを保存しました。Web版にも反映されます。"); onSaved?.(); }} />;
+  if(editor) return <MenuEditor key={editor.id ?? "new"} id={editor.id} userId={userId} accessToken={accessToken} online={online} onOpenPlans={onOpenPlans} onClose={() => { setEditor(null); setEpoch(value=>value+1); }} onSaved={() => { setEditor(null); setSelected(null); setEpoch(value=>value+1); setNotice("メニューを保存しました。Web版にも反映されます。"); onSaved?.(); }} />;
   return <section className="menu-page">
     {notice && <p className="notice-message" role="status">{notice}</p>}
     {!selected && <button className="secondary-button" type="button" disabled={!online} onClick={()=>setEditor({id:null})}>メニューを登録</button>}

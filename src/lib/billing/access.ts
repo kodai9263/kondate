@@ -8,6 +8,7 @@ const householdAccessSchema = z.object({
   canShare: z.boolean(),
   canAccess: z.boolean(),
   canPurchase: z.boolean(),
+  canImportPhotos: z.boolean().default(false),
   trialActive: z.boolean(),
   trialExpiresAt: z.string().datetime({ offset: true }).nullable(),
   billingUserId: z.string().uuid().nullable(),

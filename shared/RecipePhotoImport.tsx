@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, ChangeEvent } from "react";
+import { loadRecipePhotoAccess } from "./recipePhotoAccess";
+import type { ReactNode, CSSProperties, ChangeEvent } from "react";
 import { maxRecipePhotoCount, type RecipePhotoDraft } from "./recipePhoto";
 import { requestRecipePhotoConsent } from "./recipePhotoConsent";
 import { prepareRecipePhotos, readRecipePhoto, recipePhotoAccept, recipePhotoWarnings, validateRecipePhotoFile } from "./recipePhotoClient";
@@ -11,6 +12,7 @@ type Props = {
   userId: string | null;
   accessToken?: string;
   disabled?: boolean;
+  plansAction?: ReactNode;
   onBusyChange: (busy: boolean) => void;
   onApply: (draft: RecipePhotoDraft) => boolean;
 };
@@ -18,7 +20,39 @@ const buttonStyle: CSSProperties = { minHeight: 44, border: "1px solid #d9b4a6",
 const buttonAppearance = (disabled: boolean): CSSProperties => ({ ...buttonStyle, ...(disabled ? { opacity: 0.5, cursor: "not-allowed", background: "#f2eee8", color: "#756b63" } : { cursor: "pointer" }) });
 const noteStyle: CSSProperties = { margin: "8px 0", fontSize: 13, lineHeight: 1.7, color: "#6b5b50" };
 
-export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = false, onBusyChange, onApply }: Props) {
+export function RecipePhotoImport(props: Props) {
+  const { endpoint, userId, accessToken } = props;
+  const key = JSON.stringify([endpoint, userId, accessToken]);
+  const [result, setResult] = useState<{ key: string; allowed?: boolean; error?: string } | null>(null);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const abort = new AbortController();
+    if (userId) void loadRecipePhotoAccess(endpoint, abort.signal, accessToken).then(allowed => {
+      if (!abort.signal.aborted) setResult({ key, allowed });
+    }).catch((cause: unknown) => {
+      if (!abort.signal.aborted) setResult({ key, error: cause instanceof Error ? cause.message : "利用条件を確認できませんでした。" });
+    });
+    return () => abort.abort();
+  }, [key, endpoint, userId, accessToken, revision]);
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") setRevision(value => value + 1); };
+    window.addEventListener("focus", refresh); document.addEventListener("visibilitychange", refresh);
+    return () => { window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
+  }, []);
+  const current = result?.key === key ? result : null;
+  if (current?.allowed === true) return <RecipePhotoImportForm {...props} />;
+  return <section style={{ border: "1px solid #e5d5c7", borderRadius: 14, padding: 16, marginBottom: 20 }}>
+    <h2 style={{ margin: "0 0 8px", fontSize: 17 }}>写真・スクショから取り込む</h2>
+    <p style={noteStyle}>写真取り込みは有料の個人・家族プランで利用できます。無料体験には含まれません。</p>
+    {!userId ? <p style={noteStyle}>ログインしてからご利用ください。</p> : current?.error ? <p role="alert" style={noteStyle}>{current.error}</p> : current?.allowed === false ? <>
+      <p style={noteStyle}>通常は月30回まで、家族プランは家族全体で共有します。体験中でも有料プランへ切り替えられます。購入を確定すると、その時点から料金が発生します。</p>
+      {props.plansAction}
+    </> : <p role="status" style={noteStyle}>利用条件を確認しています…</p>}
+    {userId && current && <button type="button" style={buttonAppearance(!!props.disabled)} disabled={props.disabled} onClick={() => { setResult(null); setRevision(value => value + 1); }}>利用条件を再確認</button>}
+  </section>;
+}
+
+export function RecipePhotoImportForm({ endpoint, userId, accessToken, disabled = false, onBusyChange, onApply }: Props) {
   const id = useId();
   const [selected, setSelected] = useState<{ file: File; preview: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -116,7 +150,7 @@ export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = fa
   return <section aria-labelledby={`${id}-heading`} style={{ border: "1px solid #e5d5c7", borderRadius: 14, padding: 16, background: "#fffdf8", marginBottom: 20 }}>
     <h2 id={`${id}-heading`} style={{ margin: "0 0 8px", fontSize: 17, fontWeight: 700 }}>写真・スクショから取り込む</h2>
     <p id={`${id}-help`} style={noteStyle}>同じレシピの画像を最大{maxRecipePhotoCount}枚まで選べます。材料と作り方が別の写真でも、表示順にまとめて読み取ります。読み取った内容は、保存前に確認・修正できます。</p>
-    <p style={noteStyle}>通常、無料は1アカウントにつき初回3回まで。有料プランは世帯全体で月30回まで（日本時間の毎月1日にリセット）。まとめて読み取った写真は1回分です。読み取り失敗は回数に含みません。</p>
+    <p style={noteStyle}>写真取り込みは有料プラン限定です。通常は月30回まで、家族プランは家族全体で共有します（日本時間の毎月1日にリセット）。まとめて読み取った写真は1回分です。読み取り失敗は回数に含みません。</p>
     <label style={{ display: "block", fontSize: 14, fontWeight: 600 }} htmlFor={`${id}-file`}>レシピの写真を選ぶ</label>
     <input id={`${id}-file`} type="file" multiple accept={recipePhotoAccept} disabled={disabled || busy || selected.length >= maxRecipePhotoCount} onChange={choose} aria-describedby={`${id}-help`} style={{ display: "block", maxWidth: "100%", margin: "10px 0", fontSize: 14 }} />
     {selected.length > 0 && <>

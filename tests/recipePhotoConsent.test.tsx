@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RecipePhotoImport } from "../shared/RecipePhotoImport";
+import { RecipePhotoImportForm as RecipePhotoImport } from "../shared/RecipePhotoImport";
 import { requestRecipePhotoConsent } from "../shared/recipePhotoConsent";
 
 const values = new Map<string, string>();

@@ -9,12 +9,12 @@ describe("料金と無料体験の案内", () => {
     const html = renderToStaticMarkup(<PricingSection />);
     for (const text of ["登録から30日間", "月300円", "年3,000円", "月480円", "年4,800円", "カード登録は不要", "体験終了だけでは課金されません"]) expect(html).toContain(text);
   });
-  it("無料体験中は購入ボタンを出さない", () => {
-    const html = renderToStaticMarkup(<PricingSection isAuthenticated trialExpiresAt="2027-01-12T00:00:00.000Z" />);
-    expect(html).toContain("無料体験を続ける");
-    expect(html).toContain("お申し込みは体験終了後");
-    expect(html).not.toContain("年払いで申し込む");
-    expect(html).not.toContain("月払いで申し込む");
+  it("無料体験中も本人には購入ボタンと即時課金の説明を表示する", () => {
+    const html = renderToStaticMarkup(<PricingSection isAuthenticated canPurchase trialExpiresAt="2027-01-12T00:00:00.000Z" />);
+    expect(html).toContain("体験を続けるか、有料プランへ切り替えるか");
+    expect(html).toContain("購入を確定すると、その時点から料金が発生します");
+    expect(html).toContain("年払いで申し込む");
+    expect(html).toContain("月払いで申し込む");
     expect(html).not.toContain("登録から30日間");
   });
   it("期間終了後は月払い・年払いを選べる", () => {
@@ -34,4 +34,10 @@ describe("料金と無料体験の案内", () => {
     expect(html).toContain("準備中");
     expect(html).not.toContain("年払いで申し込む");
   });
+});
+
+it("無料体験中の招待メンバーには購入を案内しない", () => {
+  const html = renderToStaticMarkup(<PricingSection isAuthenticated canPurchase={false} trialExpiresAt="2027-01-12T00:00:00.000Z" />);
+  expect(html).not.toContain("月払いで申し込む");
+  expect(html).toContain("利用権限のある登録済みアカウント");
 });

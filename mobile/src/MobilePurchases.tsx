@@ -76,8 +76,8 @@ export function useApplePurchases(accessToken: string | null, userId: string | n
       let transactions: StoreTransaction[];
       if (productId) {
         if (context.active) { setMessage(`${planName(context.planId)}を利用中です。プラン変更は契約元の管理画面で行えます。`); changed.current(); return; }
-        if (!context.canPurchase || context.trialActive) {
-          setMessage(context.trialActive ? "無料体験中です。終了後にプランを選べます。自動課金はありません。" : "このアカウントでは新しい契約を開始できません。家族の契約者に確認してください。");
+        if (!context.canPurchase) {
+          setMessage("このアカウントでは新しい契約を開始できません。家族の契約者に確認してください。");
           changed.current(); return;
         }
         const displayed = products.find(product => product.id === productId);
@@ -115,14 +115,14 @@ export function ApplePurchaseCard({ purchase, active, access, anonymous, online 
 }) {
   if (!purchasesAvailable()) return null;
   const disabled = purchase.busy || !online || anonymous;
-  const showPurchaseOptions = !active && access.canPurchase && !access.trialActive;
+  const showPurchaseOptions = !active && access.canPurchase;
   return <section className="account-card">
     <h2>個人・家族プラン</h2>
-    <p>個人プランは自分の献立・買い物をほかの端末と同期できます。家族プランでは家族も招待して共有できます。</p>
-    {access.trialActive && !active && <p className="notice-message">無料体験中です。{access.trialExpiresAt && <>終了：{new Date(access.trialExpiresAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}。</>}終了後にプランを選べます。カード登録・自動課金はありません。</p>}
-    {access.trialActive && !active && <p>体験終了後の日本での通常価格は、個人プランが月300円・年3,000円、家族プランが月480円・年4,800円です。</p>}
+    <p>個人プランは自分の献立・買い物をほかの端末と同期できます。家族プランでは家族も招待して共有できます。写真取り込みは有料プランで利用できます。個人プランへの切り替え後は、無料体験中の家族共有は使えなくなります。</p>
+    {access.trialActive && !active && <p className="notice-message">無料体験中です。{access.trialExpiresAt && <>終了：{new Date(access.trialExpiresAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}。</>}体験中でも有料プランへ切り替えられます。購入を確定すると、その時点から料金が発生します。体験終了だけでの自動課金はありません。</p>}
+    {access.trialActive && !active && <p>日本での通常価格は、個人プランが月300円・年3,000円、家族プランが月480円・年4,800円です。</p>}
     {active && <p>{planName(access.planId)}を利用中です。プラン変更は契約元の管理画面で行えます。</p>}
-    {!active && !access.trialActive && !access.canPurchase && !anonymous && <p className="read-only-note">契約については、家族の契約者に確認してください。</p>}
+    {!active && !access.canPurchase && !anonymous && <p className="read-only-note">契約については、家族の契約者に確認してください。</p>}
     {anonymous && <p>購入・復元にはアカウント登録が必要です。</p>}
     {showPurchaseOptions && purchase.products.map(product => {
       const display = productPresentation(product);

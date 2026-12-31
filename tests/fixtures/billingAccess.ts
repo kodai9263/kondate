@@ -4,6 +4,6 @@ export function billingAccess(overrides: Partial<HouseholdAccess> = {}): Househo
   return {
     planId: "free", hasPaidPlan: false, canPlan: false, canShare: false,
     canAccess: true, canPurchase: true, trialActive: false, trialExpiresAt: null,
-    billingUserId: null, ...overrides,
+    billingUserId: null, canImportPhotos: false, ...overrides,
   };
 }

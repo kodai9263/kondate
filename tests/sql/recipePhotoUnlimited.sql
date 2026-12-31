@@ -25,13 +25,7 @@ select set_config('request.jwt.claim.sub','',false);
 -- 日次枠の初期化もこの一時DB内だけで行う。
 update recipe_photo_import_daily_totals set request_count=0;
 set role service_role;
-select reserve_recipe_photo_import_quota(:'owner') as q \gset
-select finish_recipe_photo_import_quota(:'owner',(:'q'::jsonb->>'reservationId')::uuid,true);
-select reserve_recipe_photo_import_quota(:'owner') as q \gset
-select finish_recipe_photo_import_quota(:'owner',(:'q'::jsonb->>'reservationId')::uuid,true);
-select reserve_recipe_photo_import_quota(:'owner') as q \gset
-select finish_recipe_photo_import_quota(:'owner',(:'q'::jsonb->>'reservationId')::uuid,true);
-select pg_temp.check_true(reserve_recipe_photo_import_quota(:'owner')->>'error'='photo_import_free_limit','例外なしは3回で停止');
+select pg_temp.check_true(reserve_recipe_photo_import_quota(:'owner')->>'error'='photo_import_paid_required','無料体験は回数にかかわらず拒否');
 reset role;
 insert into kondate_private.recipe_photo_unlimited_users(user_id) values(:'owner');
 select pg_temp.check_true((select relrowsecurity from pg_class where oid='kondate_private.recipe_photo_unlimited_users'::regclass),'例外台帳のRLS有効');
@@ -48,20 +42,22 @@ reset role;
 set role service_role;
 select pg_temp.expect_error(format('insert into kondate_private.recipe_photo_unlimited_users(user_id) values(%L)',:'member'));
 select pg_temp.expect_error('delete from kondate_private.recipe_photo_unlimited_users');
+select pg_temp.check_true(reserve_recipe_photo_import_quota(:'owner')->>'error'='photo_import_paid_required','回数免除でも無料体験の写真は拒否');
+reset role;
+update household_subscriptions set plan_id='individual_monthly',status='active',current_period_end=now()+interval '1 month',billing_user_id=:'owner' where household_id=:'home';
+set role service_role;
 select set_config('photo.test_owner',:'owner',false);
 do $$
 declare q jsonb; owner_id uuid := current_setting('photo.test_owner')::uuid;
 begin
   for i in 1..31 loop
     q := public.reserve_recipe_photo_import_quota(owner_id);
-    perform pg_temp.check_true(q->>'tier'='unlimited' and q->'limit'='null'::jsonb and q->'remaining'='null'::jsonb,'対象本人は無料3回使用後も月30回を超えて成功 '||i);
+    perform pg_temp.check_true(q->>'tier'='unlimited' and q->'limit'='null'::jsonb and q->'remaining'='null'::jsonb,'有料の対象本人は月30回を超えて成功 '||i);
     perform pg_temp.check_true(public.finish_recipe_photo_import_quota(owner_id,(q->>'reservationId')::uuid,true),'無制限でも成功を記録');
   end loop;
 end;
 $$;
-select reserve_recipe_photo_import_quota(:'member') as q \gset
-select pg_temp.check_true(:'q'::jsonb->>'tier'='free' and (:'q'::jsonb->>'remaining')::int=2,'同居人は無制限にならず無料枠を維持');
-select finish_recipe_photo_import_quota(:'member',(:'q'::jsonb->>'reservationId')::uuid,false);
+select pg_temp.check_true(reserve_recipe_photo_import_quota(:'member')->>'error'='family_access_required','無料体験期間が残っていても個人契約は本人のみ');
 reset role;
 update household_subscriptions set plan_id='family_monthly',status='active',current_period_end=now()+interval '1 month',billing_user_id=:'owner' where household_id=:'home';
 update recipe_photo_import_daily_totals set request_count=0;

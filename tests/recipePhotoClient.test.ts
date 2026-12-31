@@ -132,7 +132,8 @@ describe("写真取り込みの端末処理", () => {
   });
 
   it.each([
-    ["photo_import_free_limit", "無料の写真取り込み3回"],
+    ["photo_import_free_limit", "有料の個人・家族プラン"],
+    ["photo_import_paid_required", "無料体験には含まれません"],
     ["photo_import_monthly_limit", "翌月1日"],
     ["photo_import_service_limit", "利用回数は消費していません"],
   ])("上限の種類を区別する: %s", async (code, expected) => {

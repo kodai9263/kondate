@@ -30,5 +30,9 @@ if ! "${individual_psql[@]}" --single-transaction -f tests/sql/recipePhotoUnlimi
   tail -90 "$individual_test_dir/assertions.log"
   exit 1
 fi
+if ! "${individual_psql[@]}" --single-transaction -f tests/sql/paidPhotoTrialUpgrade.sql >> "$individual_test_dir/assertions.log" 2>&1; then
+  tail -90 "$individual_test_dir/assertions.log"
+  exit 1
+fi
 rg 'PASS:' "$individual_test_dir/assertions.log"
 printf '個人・家族プランと30日無料体験のDB検証完了\n'

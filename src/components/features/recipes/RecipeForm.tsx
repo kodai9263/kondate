@@ -2,6 +2,7 @@
 
 import { RecipeSharingFields } from "../../../../shared/RecipeSharingFields";
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { importRecipeFromUrl, saveRecipe } from "@/app/app/recipes/new/actions";
 import { organizeSteps } from "@/lib/recipes/organizeSteps";
@@ -91,7 +92,7 @@ export function RecipeForm({ userId }: { userId: string }) {
       <label className="block text-sm font-semibold">レシピのURL<input type="url" className={inputClass} value={url} onChange={event => setUrl(event.target.value)} maxLength={2048} required disabled={busy || photoBusy || !!pending || !online} placeholder="https://www.kikkoman.co.jp/homecook/search/recipe/…" /></label>
       <button className={buttonClass} disabled={busy || photoBusy || !!pending || !online}>材料・作り方を読み取る</button>
     </form>
-    <RecipePhotoImport key={`${userId}:${photoRevision}`} userId={userId} endpoint="/api/recipes/photo-import" disabled={busy || !!pending || !online} onBusyChange={photoBusyChanged} onApply={applyPhoto} />
+    <RecipePhotoImport key={`${userId}:${photoRevision}`} userId={userId} endpoint="/api/recipes/photo-import" plansAction={<Link href="/pricing?required=photo_import" className="inline-flex min-h-11 items-center underline">個人・家族プランを見る</Link>} disabled={busy || !!pending || !online} onBusyChange={photoBusyChanged} onApply={applyPhoto} />
     {!online && <p role="status" className="text-sm">通信を戻してから読み取り・保存してください。</p>}
     <p className="text-sm leading-7 text-kondate-muted">初期状態は「わが家だけ」です。公開する権利を確認した料理は、公開先を選んでほかの利用者にも共有できます。外部サイトを参考にする場合は、利用条件を確認し、保存・利用が認められている範囲で入力してください。写真や紹介文の無断転載はお控えください。</p>
     <form ref={form} onSubmit={event => void save(event)} className="space-y-5" onChange={() => { if (form.current) form.current.dataset.dirty = "true"; }}>
