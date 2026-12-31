@@ -65,7 +65,7 @@ export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = fa
     event.target.value = "";
     if (!files.length) return;
     try {
-      if (selected.length + files.length > maxRecipePhotoCount) throw new Error("写真は合計3枚まで選べます。不要な写真を外してから追加してください。");
+      if (selected.length + files.length > maxRecipePhotoCount) throw new Error(`写真は合計${maxRecipePhotoCount}枚まで選べます。不要な写真を外してから追加してください。`);
       files.forEach(validateRecipePhotoFile);
       const added = files.map(file => {
         const preview = URL.createObjectURL(file);
@@ -115,7 +115,7 @@ export function RecipePhotoImport({ endpoint, userId, accessToken, disabled = fa
 
   return <section aria-labelledby={`${id}-heading`} style={{ border: "1px solid #e5d5c7", borderRadius: 14, padding: 16, background: "#fffdf8", marginBottom: 20 }}>
     <h2 id={`${id}-heading`} style={{ margin: "0 0 8px", fontSize: 17, fontWeight: 700 }}>写真・スクショから取り込む</h2>
-    <p id={`${id}-help`} style={noteStyle}>同じレシピの画像を最大3枚まで選べます。材料と作り方が別の写真でも、表示順にまとめて読み取ります。読み取った内容は、保存前に確認・修正できます。</p>
+    <p id={`${id}-help`} style={noteStyle}>同じレシピの画像を最大{maxRecipePhotoCount}枚まで選べます。材料と作り方が別の写真でも、表示順にまとめて読み取ります。読み取った内容は、保存前に確認・修正できます。</p>
     <p style={noteStyle}>通常、無料は1アカウントにつき初回3回まで。有料プランは世帯全体で月30回まで（日本時間の毎月1日にリセット）。まとめて読み取った写真は1回分です。読み取り失敗は回数に含みません。</p>
     <label style={{ display: "block", fontSize: 14, fontWeight: 600 }} htmlFor={`${id}-file`}>レシピの写真を選ぶ</label>
     <input id={`${id}-file`} type="file" multiple accept={recipePhotoAccept} disabled={disabled || busy || selected.length >= maxRecipePhotoCount} onChange={choose} aria-describedby={`${id}-help`} style={{ display: "block", maxWidth: "100%", margin: "10px 0", fontSize: 14 }} />

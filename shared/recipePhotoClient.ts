@@ -40,7 +40,7 @@ async function decodePhoto(file: File, signal: AbortSignal): Promise<HTMLImageEl
   }
 }
 
-// 画像の向きはブラウザで解釈し、撮影情報を含まない縮小JPEGだけを送る。
+// 画像の向きはブラウザで解釈し、撮影情報を含まない縮小画像だけを送る。
 export async function prepareRecipePhoto(file: File, signal: AbortSignal, maxUploadBytes = maxRecipePhotoUploadBytes): Promise<string> {
   validateRecipePhotoFile(file);
   const photo = await decodePhoto(file, signal);
@@ -55,10 +55,17 @@ export async function prepareRecipePhoto(file: File, signal: AbortSignal, maxUpl
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, size.width, size.height);
     context.drawImage(photo, 0, 0, size.width, size.height);
+    // 文字中心のスクショは、PNGの方が小さく鮮明な場合がある。
+    checkAbort(signal);
+    const png = canvas.toDataURL("image/png");
+    const pngBytes = png.startsWith("data:image/png;base64,") ? recipePhotoBytes(png) : Infinity;
     for (const quality of [0.88, 0.75, 0.6]) {
       checkAbort(signal);
       const result = canvas.toDataURL("image/jpeg", quality);
-      if (result.startsWith("data:image/jpeg;base64,") && Math.ceil(result.slice(result.indexOf(",") + 1).length * 3 / 4) <= maxUploadBytes) return result;
+      checkAbort(signal);
+      const jpegBytes = result.startsWith("data:image/jpeg;base64,") ? recipePhotoBytes(result) : Infinity;
+      if (pngBytes <= maxUploadBytes && pngBytes <= jpegBytes) return png;
+      if (jpegBytes <= maxUploadBytes) return result;
     }
     throw new Error("画像を小さくできませんでした。レシピの部分だけ切り取った写真でお試しください。");
   } finally {
@@ -67,14 +74,28 @@ export async function prepareRecipePhoto(file: File, signal: AbortSignal, maxUpl
   }
 }
 
-// 3枚でも本文が既存の3MB上限に収まるよう、合計2MBの予算を分ける。
+function recipePhotoBytes(image: string): number {
+  return Math.ceil(image.slice(image.indexOf(",") + 1).length * 3 / 4);
+}
+
+// 合計2MBに収め、Base64化した本文も既存の3MB上限以内に保つ。
 export async function prepareRecipePhotos(files: File[], signal: AbortSignal): Promise<string[]> {
-  if (files.length < 1 || files.length > maxRecipePhotoCount) throw new Error("写真は1〜3枚選んでください。");
+  if (files.length < 1 || files.length > maxRecipePhotoCount) throw new Error(`写真は1〜${maxRecipePhotoCount}枚選んでください。`);
   files.forEach(validateRecipePhotoFile);
   const images: string[] = [];
   for (const file of files) {
     checkAbort(signal);
-    images.push(await prepareRecipePhoto(file, signal, Math.floor(maxRecipePhotoUploadBytes / files.length)));
+    images.push(await prepareRecipePhoto(file, signal));
+  }
+  const sizes = images.map(recipePhotoBytes);
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  if (total <= maxRecipePhotoUploadBytes) return images;
+
+  // 一律に10等分せず、実際の画像容量に応じて配分する。元画像から再圧縮し、劣化を重ねない。
+  for (let index = 0; index < files.length; index += 1) {
+    checkAbort(signal);
+    const budget = Math.floor(maxRecipePhotoUploadBytes * sizes[index] / total);
+    images[index] = await prepareRecipePhoto(files[index], signal, budget);
   }
   return images;
 }

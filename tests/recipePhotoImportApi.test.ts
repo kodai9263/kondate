@@ -72,8 +72,8 @@ describe.each([
     expect(mocks.userRpc).not.toHaveBeenCalled();
   });
 
-  it("3枚を1つの下書きにまとめ、回数の予約と確定は各1回だけ行う", async () => {
-    const images = [photo, photo, photo];
+  it.each([3, 10])("%i枚を1つの下書きにまとめ、回数の予約と確定は各1回だけ行う", async count => {
+    const images = Array.from({ length: count }, () => photo);
     const response = await post(request(kind, { images }));
     expect(response.status).toBe(200);
     expect(mocks.extract).toHaveBeenCalledWith(images, expect.any(AbortSignal));
@@ -82,7 +82,7 @@ describe.each([
     expect(await response.json()).toMatchObject({ usage: { remaining: 2 } });
   });
 
-  it.each([[], [photo, photo, photo, photo], [photo, "bad"], "not-array", null])("不正な複数画像を予約前に拒否する: %j", async images => {
+  it.each([[], Array.from({ length: 11 }, () => photo), [photo, "bad"], "not-array", null])("不正な複数画像を予約前に拒否する: %j", async images => {
     const response = await post(request(kind, { images }));
     expect(response.status).toBe(400);
     expect(mocks.adminRpc).not.toHaveBeenCalled();
