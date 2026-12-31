@@ -91,6 +91,8 @@ describe("写真の外部送信への初回同意", () => {
     expect(html).not.toContain("個人情報");
     expect(html).not.toContain("-privacy");
     expect(html).toContain("保存前に確認・修正できます");
+    expect(html).toContain("最大10枚");
+    expect(html).toContain("まとめて読み取った写真は1回分です");
     expect(confirm).not.toHaveBeenCalled();
   });
 });

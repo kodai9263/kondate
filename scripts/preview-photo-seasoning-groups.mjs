@@ -14,6 +14,7 @@ const originalSteps = ["油揚げはキッチンペーパーで余分な油を�
 const draft = { name: "きつねそば", ingredients, steps: expandRecipeSeasoningReferences(ingredients, originalSteps).steps, servings: 1, cookMinutes: null, proteinSource: "noodle", warnings: ["全体の調理時間を確認して入力してください。"] };
 let fields = { ...draft, side: "", morning: "", cookMinutes: 20, importMethod: "photo" };
 let saves = 0;
+const photoRequests = [];
 const id = "seasoning-preview";
 const bundle = await build({
   entryPoints: ["mobile/src/menu-preview.tsx"], bundle: true, write: false, format: "esm", jsx: "automatic",
@@ -23,7 +24,7 @@ const bundle = await build({
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${port}`);
   const json = (value, status = 200) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(value)); };
-  if (url.pathname === "/__state") return json({ saves, fields });
+  if (url.pathname === "/__state") return json({ saves, fields, photoRequests });
   if (url.pathname === "/api/mobile/v1/recipes") {
     const item = { id, name: fields.name, minutes: fields.cookMinutes, kind: "custom", customized: false };
     return json(url.searchParams.has("id") ? { version: 1, recipe: { ...item, servings: fields.servings, ingredients: fields.ingredients.split("\n"), morning: fields.morning ? fields.morning.split("\n") : [], steps: fields.steps.split("\n"), notes: [], sourceUrl: null } } : { version: 1, items: [item] });
@@ -34,7 +35,12 @@ createServer(async (req, res) => {
     const body = JSON.parse(raw); fields = body.fields; saves += 1;
     return json({ version: 1, id: body.id });
   }
-  if (url.pathname === "/api/mobile/v1/recipes/photo-import") return json({ version: 1, draft });
+  if (url.pathname === "/api/mobile/v1/recipes/photo-import") {
+    let raw = ""; for await (const chunk of req) raw += chunk;
+    const { images } = JSON.parse(raw);
+    photoRequests.push({ count: images.length, bodyBytes: Buffer.byteLength(raw), imageBytes: images.reduce((sum, image) => sum + Buffer.from(image.split(",")[1], "base64").length, 0) });
+    return json({ version: 1, draft });
+  }
   if (url.pathname === "/app.js") { res.setHeader("Content-Type", "text/javascript"); return res.end(bundle.outputFiles[0].contents); }
   if (url.pathname === "/app.css") { res.setHeader("Content-Type", "text/css"); return res.end(readFileSync("mobile/src/style.css")); }
   if (url.pathname !== "/") return json({ error: "not_found" }, 404);

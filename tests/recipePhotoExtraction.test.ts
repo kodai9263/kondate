@@ -61,12 +61,14 @@ describe("レシピ画像の読み取り", () => {
     expect(body.text.format.strict).toBe(true);
     expect(body).not.toHaveProperty("tools");
   });
-  it("3枚を順序通り1回のAPI呼び出しで送り、重複と別料理の混在の扱いを指示する", async () => {
+  it.each([3, 10])("%i枚を順序通り1回のAPI呼び出しで送り、重複と別料理の混在の扱いを指示する", async count => {
     const jpeg = "data:image/jpeg;base64,/9j/AA==";
-    await extractRecipeFromPhoto([image, jpeg, image]);
+    const images = Array.from({ length: count }, (_, i) => i % 2 ? jpeg : image);
+    await extractRecipeFromPhoto(images);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body.input[0].content.filter((item: { type: string }) => item.type === "input_image").map((item: { image_url: string }) => item.image_url)).toEqual([image, jpeg, image]);
+    expect(body.input[0].content.filter((item: { type: string }) => item.type === "input_image").map((item: { image_url: string }) => item.image_url)).toEqual(images);
+    expect(body.instructions).toContain("1〜10枚");
     expect(body.instructions).toContain("重複させず");
     expect(body.instructions).toContain("異なる料理のレシピが混ざっている場合はisRecipe=false");
   });
