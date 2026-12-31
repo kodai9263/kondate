@@ -20,7 +20,7 @@ async function checked(response:Response){
   throw new Error("保存結果を確認できません。同じ内容で再確認するには、もう一度保存を押してください。");
 }
 const numbers=[['cookMinutes','完成までの時間（分）',240,1],['servings','何人分の材料ですか',20,1]] as const;
-export function MenuEditor({id,userId,accessToken,online,onClose,onSaved}:{id:string|null;userId:string|null;accessToken:string;online:boolean;onClose:()=>void;onSaved:()=>void}){
+export function MenuEditor({id,userId,accessToken,online,onClose,onSaved,onOpenPlans}:{id:string|null;userId:string|null;accessToken:string;online:boolean;onClose:()=>void;onSaved:()=>void;onOpenPlans?:()=>void}){
   const [loaded,setLoaded]=useState<{key:string;data?:EditorData;error?:string}|null>(null);
   const [busy,setBusy]=useState(false);const [error,setError]=useState("");
   const [source,setSource]=useState<PrivateImportedRecipe|null>(null);
@@ -68,7 +68,7 @@ export function MenuEditor({id,userId,accessToken,online,onClose,onSaved}:{id:st
     <p className="read-only-note">外部サイトを参考にする場合は、利用条件を確認し、保存・利用が認められている範囲で入力してください。写真や紹介文の無断転載はお控えください。</p>
     {!id&&<RecipeImportControls key={urlRevision} accessToken={accessToken} disabled={busy||photoBusy||!!pending||!online} onImport={applyImport} onBusy={urlBusyChanged}/>}
     {ready&&<form ref={form} key={data?.revision??'new'} className="menu-editor" onSubmit={event=>void save(event)} onChange={event=>{if(form.current&&!(event.target instanceof HTMLInputElement&&event.target.type==='file'))form.current.dataset.dirty='true';}}>
-      <RecipePhotoImport key={`${userId}:${photoRevision}`} userId={userId} endpoint={`${import.meta.env.VITE_API_BASE_URL?.replace(/\/$/,"")??""}/api/mobile/v1/recipes/photo-import`} accessToken={accessToken} disabled={busy||importing||Boolean(pending)||!online} onBusyChange={photoBusyChanged} onApply={applyPhoto}/>
+      <RecipePhotoImport key={`${userId}:${photoRevision}`} userId={userId} endpoint={`${import.meta.env.VITE_API_BASE_URL?.replace(/\/$/,"")??""}/api/mobile/v1/recipes/photo-import`} accessToken={accessToken} plansAction={onOpenPlans&&<button type="button" className="secondary-button" disabled={busy||importing||photoBusy||!!pending} onClick={()=>{if(form.current?.dataset.dirty==='true'&&!window.confirm("保存前の入力があります。設定の個人・家族プランへ移動しますか？"))return;onOpenPlans();}}>個人・家族プランを見る</button>} disabled={busy||importing||Boolean(pending)||!online} onBusyChange={photoBusyChanged} onApply={applyPhoto}/>
       <fieldset disabled={busy||importing||photoBusy||Boolean(pending)}><legend>料理の基本</legend>
         {!source&&(photoImported||defaults?.importMethod==="photo")&&<input type="hidden" name="importMethod" value="photo"/>}
         <label>料理名<input name="name" required maxLength={80} defaultValue={defaults?.name??''}/></label>

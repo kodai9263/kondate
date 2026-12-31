@@ -10,14 +10,14 @@ vi.mock("@/lib/mobile/request", async original => ({ ...await original<typeof im
 vi.mock("@/lib/mobile/context", () => ({ getMobileContext: mocks.mobileContext }));
 vi.mock("@/lib/recipes/photoImport", async original => ({ ...await original<typeof import("@/lib/recipes/photoImport")>(), extractRecipeFromPhoto: mocks.extract }));
 
-import { POST as webPost, OPTIONS as webOptions } from "@/app/api/recipes/photo-import/route";
-import { POST as mobilePost, OPTIONS as mobileOptions } from "@/app/api/mobile/v1/recipes/photo-import/route";
+import { GET as webGet, POST as webPost, OPTIONS as webOptions } from "@/app/api/recipes/photo-import/route";
+import { GET as mobileGet, POST as mobilePost, OPTIONS as mobileOptions } from "@/app/api/mobile/v1/recipes/photo-import/route";
 import { PhotoImportError } from "@/lib/recipes/photoImport";
 
 const userId = "10000000-0000-4000-8000-000000000071";
 const householdId = "20000000-0000-4000-8000-000000000071";
 const reservationId = "40000000-0000-4000-8000-000000000071";
-const reservation = { reservationId, tier: "free", limit: 3, remaining: 2 };
+const reservation = { reservationId, tier: "family", limit: 30, remaining: 29 };
 const photo = "data:image/jpeg;base64,/9j/AA==";
 const draft = { name: "卵焼き", ingredients: "卵 2個", steps: "焼く", servings: 2, cookMinutes: null, proteinSource: "egg", warnings: ["調理時間を確認してください。"] };
 const mobileClient = {};
@@ -61,7 +61,7 @@ describe.each([
   it("認証したユーザーの回数を先に予約し、保存せず下書きだけ返す", async () => {
     const result = await post(request(kind));
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ version: 1, draft, usage: { tier: "free", limit: 3, remaining: 2 } });
+    expect(await result.json()).toEqual({ version: 1, draft, usage: { tier: "family", limit: 30, remaining: 29 } });
     expect(result.headers.get("cache-control")).toBe("private, no-store");
     expect(mocks.adminRpc).toHaveBeenCalledTimes(2);
     expect(mocks.adminRpc).toHaveBeenCalledWith("reserve_recipe_photo_import_quota", { target_user_id: userId });
@@ -79,7 +79,7 @@ describe.each([
     expect(mocks.extract).toHaveBeenCalledWith(images, expect.any(AbortSignal));
     expect(mocks.extract).toHaveBeenCalledTimes(1);
     expect(mocks.adminRpc).toHaveBeenCalledTimes(2);
-    expect(await response.json()).toMatchObject({ usage: { remaining: 2 } });
+    expect(await response.json()).toMatchObject({ usage: { remaining: 29 } });
   });
 
   it.each([[], Array.from({ length: 11 }, () => photo), [photo, "bad"], "not-array", null])("不正な複数画像を予約前に拒否する: %j", async images => {
@@ -333,9 +333,44 @@ describe("Originと認証コンテキスト", () => {
     expect(webOptions(request("web", {}, { Origin: "https://evil.test" })).status).toBe(403);
     const allowed = mobileOptions(request("mobile"));
     expect(allowed.status).toBe(204);
-    expect(allowed.headers.get("access-control-allow-methods")).toBe("POST, OPTIONS");
+    expect(allowed.headers.get("access-control-allow-methods")).toBe("GET, POST, OPTIONS");
     expect(allowed.headers.get("cache-control")).toBe("private, no-store");
     expect(mobileOptions(request("mobile", {}, { Origin: "https://evil.test" })).status).toBe(403);
     expect(mocks.adminRpc).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("写真取り込みの有料契約条件", () => {
+  it.each(["web", "mobile"] as const)("%sで未課金の場合はAIも予約確定も呼ばない", async kind => {
+    mocks.adminRpc.mockResolvedValue({ data: { error: "photo_import_paid_required" }, error: null });
+    const response = await (kind === "web" ? webPost : mobilePost)(request(kind));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "photo_import_paid_required" });
+    expect(mocks.extract).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
+  });
+  it.each([false, true])("Webの事前確認はDBの本人判定 %s を返し予約しない", async canImportPhotos => {
+    mocks.userRpc.mockResolvedValue({ data: { planId: "free", hasPaidPlan: false, canPlan: true, canShare: true, canAccess: true,
+      canPurchase: true, trialActive: true, trialExpiresAt: null, billingUserId: null, canImportPhotos }, error: null });
+    const response = await webGet();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ version: 1, canImport: canImportPhotos });
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(mocks.adminRpc).not.toHaveBeenCalled(); expect(mocks.extract).not.toHaveBeenCalled();
+  });
+  it.each([false, true])("モバイルの事前確認はDBの本人判定 %s を返す", async canImportPhotos => {
+    mocks.mobileAuth.mockResolvedValue({ userId, householdId, supabase: { rpc: mocks.userRpc } });
+    mocks.userRpc.mockResolvedValue({ data: { planId: "family_monthly", hasPaidPlan: true, canPlan: true, canShare: true, canAccess: true,
+      canPurchase: false, trialActive: false, trialExpiresAt: null, billingUserId: null, canImportPhotos }, error: null });
+    const response = await mobileGet(new Request("https://app.test/api/mobile/v1/recipes/photo-import", { headers: { Origin: "capacitor://localhost" } }));
+    expect(await response.json()).toEqual({ version: 1, canImport: canImportPhotos });
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("capacitor://localhost");
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
+  });
+  it("事前確認のDB障害で許可を補完しない", async () => {
+    mocks.userRpc.mockResolvedValue({ data: null, error: { message: "unavailable" } });
+    expect((await webGet()).ok).toBe(false);
+    expect(mocks.extract).not.toHaveBeenCalled();
   });
 });

@@ -26,7 +26,7 @@ select pg_temp.check_true((select count(*)=1 from household_free_trials t join i
 set role authenticated;
 select set_config('request.jwt.claim.sub',:'old_user',false);
 select pg_temp.check_true((get_household_access()->>'trialActive')::boolean and not (get_household_access()->>'canShare')::boolean,'旧14日体験は献立のみ利用可能');
-select pg_temp.check_true(not (get_household_access()->>'canPurchase')::boolean,'旧14日の残期間中も購入不可');
+select pg_temp.check_true((get_household_access()->>'canPurchase')::boolean,'旧14日の残期間中も本人の購入を許可');
 select pg_temp.expect_error(format('select kondate_private.access_for_user(%L)',:'owner'),'permission denied');
 reset role;
 select set_config('request.jwt.claim.sub','',false);
@@ -40,7 +40,7 @@ select pg_temp.check_true((select primary_user_id=:'owner' from household_free_t
 set role authenticated;
 select set_config('request.jwt.claim.sub',:'owner',false);
 select pg_temp.check_true((get_household_access()->>'canAccess')::boolean and (get_household_access()->>'canPlan')::boolean and (get_household_access()->>'canShare')::boolean,'新規30日体験は献立・共有利用可能');
-select pg_temp.check_true(not (get_household_access()->>'hasPaidPlan')::boolean and not (get_household_access()->>'canPurchase')::boolean,'カード不要体験中は有料扱いせず購入させない');
+select pg_temp.check_true(not (get_household_access()->>'hasPaidPlan')::boolean and (get_household_access()->>'canPurchase')::boolean,'カード不要体験中は有料扱いせず本人の明示購入を許可');
 select configure_first_week(current_date,4,3,'{}');
 insert into household_invites(household_id,created_by,invite_token) values(:'home',:'owner',:'invite'),(:'home',:'owner',:'guest_invite'),(:'home',:'owner',:'pending');
 select set_config('request.jwt.claim.sub',:'buyer',false);
@@ -66,13 +66,7 @@ select set_config('realtime.topic','shopping-list:'||:'list_id'||':member:'||:'g
 select pg_temp.check_true((select count(*)=1 from realtime.messages),'体験中の本人専用チャンネルを購読できる');
 reset role;
 set role service_role;
-select reserve_recipe_photo_import_quota(:'owner') as q1 \gset
-select finish_recipe_photo_import_quota(:'owner',(:'q1'::jsonb->>'reservationId')::uuid,true);
-select reserve_recipe_photo_import_quota(:'owner') as q2 \gset
-select finish_recipe_photo_import_quota(:'owner',(:'q2'::jsonb->>'reservationId')::uuid,true);
-select reserve_recipe_photo_import_quota(:'owner') as q3 \gset
-select finish_recipe_photo_import_quota(:'owner',(:'q3'::jsonb->>'reservationId')::uuid,true);
-select pg_temp.check_true(:'q1'::jsonb->>'tier'='free' and reserve_recipe_photo_import_quota(:'owner')->>'error'='photo_import_free_limit','30日無料体験の写真取り込みは初回3回');
+select pg_temp.check_true(reserve_recipe_photo_import_quota(:'owner')->>'error'='photo_import_paid_required','無料体験中の写真取り込みは拒否');
 reset role;
 select set_config('request.jwt.claim.sub','',false);
 -- 終了時刻と同時刻は無料対象外。世帯のレコードを保持したまま停止する。

@@ -26,7 +26,7 @@ export async function reserveRecipePhotoImport(userId: string) {
     if (["photo_import_free_limit", "photo_import_monthly_limit", "photo_import_service_limit"].includes(code)) {
       throw new PhotoImportError(code, 429);
     }
-    if (code === "family_access_required") throw new PhotoImportError(code, 403);
+    if (code === "family_access_required" || code === "photo_import_paid_required") throw new PhotoImportError(code, 403);
     const result = reservationSchema.safeParse(data);
     if (!result.success) throw new PhotoImportError("photo_import_unavailable", 503);
     return result.data;

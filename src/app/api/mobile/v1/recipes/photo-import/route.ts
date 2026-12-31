@@ -1,3 +1,4 @@
+import { getHouseholdAccess } from "@/lib/billing/access";
 import { authorizeMobileRequest, mobileJsonError, mobileNoStore, mobileOrigin, mobileResponseHeaders } from "@/lib/mobile/request";
 import { createRecipePhotoDraft, recipePhotoFailure } from "@/lib/recipes/photoImportRequest";
 import { getMobileContext } from "@/lib/mobile/context";
@@ -8,10 +9,10 @@ export const maxDuration = 60;
 export function OPTIONS(request: Request) {
   const origin = mobileOrigin(request);
   return new Response(null, { status: origin ? 204 : 403,
-    headers: origin ? { ...mobileResponseHeaders(origin), "Access-Control-Allow-Methods": "POST, OPTIONS" } : mobileNoStore });
+    headers: origin ? { ...mobileResponseHeaders(origin), "Access-Control-Allow-Methods": "GET, POST, OPTIONS" } : mobileNoStore });
 }
 
-export async function POST(request: Request) {
+async function handle(request: Request, accessOnly: boolean) {
   const origin = mobileOrigin(request);
   if (origin === false) return mobileJsonError("origin_not_allowed", 403, null);
   try {
@@ -29,8 +30,15 @@ export async function POST(request: Request) {
     if (!verifiedUser || verifiedUser.id !== auth.userId || verifiedUser.is_anonymous) {
       return mobileJsonError("unauthenticated", 401, origin);
     }
+    if (accessOnly) {
+      const access = await getHouseholdAccess(auth.supabase);
+      return Response.json({ version: 1, canImport: access.canImportPhotos }, { headers: mobileResponseHeaders(origin) });
+    }
     return Response.json(await createRecipePhotoDraft(request, auth.userId), { headers: mobileResponseHeaders(origin) });
   } catch (error) {
     return recipePhotoFailure(error, mobileResponseHeaders(origin));
   }
 }
+
+export async function GET(request: Request) { return handle(request, true); }
+export async function POST(request: Request) { return handle(request, false); }

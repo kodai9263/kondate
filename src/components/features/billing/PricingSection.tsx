@@ -7,6 +7,7 @@ import Link from "next/link";
 import { buttonClass } from "@/components/ui/Button";
 
 const requiredMessages: Record<string, string> = {
+  photo_import: "写真取り込みは有料の個人・家族プランで利用できます。無料体験には含まれません。",
   family_sharing: "家族を招待するには家族プランが必要です。",
   family_access: "この家族グループを複数人で使うには家族プランが必要です。データはそのまま保持されています。",
   trial_expired: "無料体験が終了しました。保存したデータは残っています。継続する場合は個人・家族プランを選んでお申し込みください。体験終了だけでは課金されません。",
@@ -27,10 +28,10 @@ export function PricingSection({ isAuthenticated = false, requiredFeature, curre
         </p>
         <h1 className="mt-2 text-2xl font-black leading-tight">夕飯の迷いと買い物メモ作成を、家族でなくす。</h1>
         <p className="mt-2 text-sm leading-6 text-kondate-muted">
-          {isAuthenticated ? "無料体験の期限は、ご自身の画面に表示される終了日時をご確認ください。" : "最初の1か月（登録から30日間）は無料。"}カード登録は不要です。終了後に個人・家族プランの月払い・年払いを選んでお申し込みください。体験終了だけでは課金されません。
+          {isAuthenticated ? "無料体験の期限は、ご自身の画面に表示される終了日時をご確認ください。" : "最初の1か月（登録から30日間）は無料。"}カード登録は不要です。体験中でも個人・家族プランに切り替えられます。購入を確定すると、その時点から料金が発生します。体験終了だけでは課金されません。
         </p>
-        <p className="mt-2 text-xs leading-6 text-kondate-muted">個人プランは本人の端末で利用できます。家族プランは1契約で家族全員が利用できます。有料契約のお申し込み後は自動更新です。</p>
-        {trialExpiresAt ? <p role="status" className="mt-3 text-sm font-semibold">無料体験中：{formatTrialEnd(trialExpiresAt)}まで（日本時間）。お申し込みは体験終了後にできます。</p> : null}
+        <p className="mt-2 text-xs leading-6 text-kondate-muted">個人プランは本人の端末で利用できます。個人プランへの切り替え後は、無料体験中の家族共有は使えなくなります。家族プランは1契約で家族全員が利用できます。有料契約のお申し込み後は自動更新です。</p>
+        {trialExpiresAt ? <p role="status" className="mt-3 text-sm font-semibold">無料体験中：{formatTrialEnd(trialExpiresAt)}まで（日本時間）。体験を続けるか、有料プランへ切り替えるかを選べます。</p> : null}
       </div>
 
       <div className="grid gap-3">
@@ -61,8 +62,6 @@ export function PricingSection({ isAuthenticated = false, requiredFeature, curre
               <p className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg bg-kondate-doneSoft px-4 text-[15px] font-semibold text-kondate-done">現在利用中</p>
             ) : plan.id !== "free" && currentPlanId ? (
               <p className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg border border-kondate-line px-4 text-center text-sm text-kondate-muted">{canManageSubscription ? "契約内容は契約管理で確認" : "契約内容は契約者に確認"}</p>
-            ) : plan.id !== "free" && isAuthenticated && trialExpiresAt ? (
-              <Link href="/app" className={buttonClass({ variant: "secondary", fullWidth: true, className: "mt-4" })}>無料体験を続ける</Link>
             ) : plan.id !== "free" && isAuthenticated && !canPurchase ? (
               <p className="mt-4 text-sm text-kondate-muted">お申し込みは利用権限のある登録済みアカウントから行ってください。</p>
             ) : plan.id !== "free" && isAuthenticated && availablePlanIds && !availablePlanIds.includes(plan.id) ? (

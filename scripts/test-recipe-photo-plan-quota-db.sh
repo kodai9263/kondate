@@ -67,6 +67,14 @@ sql(view_source[view_source.index("create view public.household_billing_access")
 sql(Path("supabase/migrations/20261206022532_recipe_photo_import_limits.sql").read_text())
 sql(Path("supabase/migrations/20261208214408_recipe_photo_plan_quota.sql").read_text())
 sql(Path("supabase/migrations/20261227042750_recipe_photo_unlimited_users.sql").read_text())
+# ここでは回数処理と並列性を検証する。本人・家族の権限は全migrationのDB検証で確認する。
+sql("""create or replace function kondate_private.access_for_user(target_user_id uuid) returns jsonb language sql as $$
+  select jsonb_build_object('canAccess',true,'canImportPhotos',exists(
+    select 1 from public.profiles p join public.household_billing_access b on b.household_id=p.household_id
+    where p.id=target_user_id and b.plan_id in ('individual_monthly','individual_yearly','family_monthly','family_yearly')
+    and b.status='active' and b.current_period_end>now())) $$;""")
+latest=Path("supabase/migrations/20261228000000_paid_photo_import_trial_upgrade.sql").read_text()
+sql(latest[latest.index("create or replace function public.reserve_recipe_photo_import_quota"):])
 passed("既存migrationと実際の契約ビューに新migrationを適用")
 
 import json
@@ -106,33 +114,26 @@ assert sql(f"set role service_role; select public.reserve_recipe_photo_import('{
 assert reserve('39999999-0000-4000-8000-000000000000')['error'] == 'family_access_required'
 passed("権限・RLS・未知ユーザー拒否・旧API迂回防止")
 
-for n in range(3):
-    item = reserve(users[0]); assert item['tier'] == 'free' and item['remaining'] == 2-n
-    assert finish(users[0], item); assert finish(users[0], item)
-assert reserve(users[0])['error'] == 'photo_import_free_limit'
-sql(f"update {ledger} set usage_month=({month}-interval '1 month')::date, created_at=created_at-interval '1 month';")
-assert reserve(users[0])['error'] == 'photo_import_free_limit'
-passed("無料3回・確定の冪等性・月をまたいでも無料枠は復活しない")
+with ThreadPoolExecutor(max_workers=20) as pool: results=list(pool.map(reserve,[users[0]]*20))
+assert all(v.get('error')=='photo_import_paid_required' for v in results)
+assert_sql(f"(select count(*) from {ledger})=0", '未課金は予約しない')
+assert_sql(f"(select count(*) from {global_table})=0", '未課金は全体回数も使わない')
+passed("無料の20並列要求をすべて拒否し、利用回数を消費しない")
 
-reset()
+reset(); paid(households[0])
 item=reserve(users[0]); assert not finish(users[1],item)
 assert finish(users[0],item,False); assert finish(users[0],item,False); assert not finish(users[0],item,True)
-assert reserve(users[0])['remaining']==2
+assert reserve(users[0])['remaining']==29
 assert_sql(f"(select request_count from {global_table} where usage_day={day})=2", '失敗も全体送信上限には残す')
 passed("失敗返却・二重返却・他人の予約操作拒否・全体コスト上限保持")
 
-reset()
-for n in range(3): item=reserve(users[0])
+reset(); paid(households[0])
+for n in range(30): item=reserve(users[0])
 assert 'error' in reserve(users[0])
 sql(f"update {ledger} set expires_at=clock_timestamp()-interval '1 second';")
 assert not finish(users[0],item)
-assert reserve(users[0])['remaining']==2
+assert reserve(users[0])['remaining']==29
 passed("プロセス中断で残った予約の期限切れ返却と遅延成功の拒否")
-
-reset()
-with ThreadPoolExecutor(max_workers=20) as pool: results=list(pool.map(reserve,[users[0]]*20))
-assert len([v for v in results if 'reservationId' in v])==3
-passed("無料枠の20並列要求で予約は3回まで")
 
 reset(); paid(households[0]); sql(f"update public.profiles set household_id='{households[0]}' where id='{users[1]}';")
 with ThreadPoolExecutor(max_workers=20) as pool: results=list(pool.map(reserve,[users[0],users[1]]*20))
@@ -148,30 +149,31 @@ passed("有料家族2人40並列で共有30回・日本時間の月替わりリ�
 
 reset()
 for status,end in [('trialing',"clock_timestamp()+interval '1 day'"),('active',"clock_timestamp()-interval '1 second'"),('expired',"clock_timestamp()+interval '1 day'"),('active','null')]:
-    paid(households[0],status,end); item=reserve(users[0]); assert item['tier']=='free'; finish(users[0],item,False)
+    paid(households[0],status,end); assert reserve(users[0])['error']=='photo_import_paid_required'
 paid(households[0]); item=reserve(users[0]); assert item['tier']=='family'; finish(users[0],item)
-paid(households[0], 'expired'); assert reserve(users[0])['remaining']==2
+paid(households[0], 'expired'); assert reserve(users[0])['error']=='photo_import_paid_required'
 paid(households[0]); assert reserve(users[0])['remaining']==28
-passed("無料体験・期限切れ・期限不明は無料枠、解約再加入で月枠を増やさない")
+passed("無料体験・期限切れ・期限不明は拒否、解約再加入で月枠を増やさない")
 
 reset(); paid(households[0], apple=True)
 assert reserve(users[0])['tier']=='family'
 sql("update public.household_apple_subscriptions set current_period_end=clock_timestamp()-interval '1 second';")
-assert reserve(users[0])['tier']=='free'
+assert reserve(users[0])['error']=='photo_import_paid_required'
 passed("Appleの有効契約と期限切れも同一ルールで判定")
 
 reset()
+for household in households: paid(household)
 with ThreadPoolExecutor(max_workers=20) as pool: results=list(pool.map(reserve,users))
 assert len([v for v in results if 'reservationId' in v])==50
 assert len([v for v in results if v.get('error')=='photo_import_service_limit'])==12
 passed("全体62並列でも送信50回まで、失敗返却で全体枠は増えない")
 
-reset()
+reset(); paid(households[0])
 sql(f"insert into kondate_private.recipe_photo_unlimited_users(user_id) values ('{users[0]}');")
 with ThreadPoolExecutor(max_workers=20) as pool: results=list(pool.map(reserve,[users[0]]*62))
 assert len([v for v in results if v.get('tier')=='unlimited'])==50
 assert len([v for v in results if v.get('error')=='photo_import_service_limit'])==12
-passed("無制限対象の62並列要求も全体50回で停止、個人3回・月30回は適用しない")
+passed("無制限対象の62並列要求も全体50回で停止、月30回は適用しない")
 
 assert_sql("date_trunc('month', timestamptz '2027-01-31 14:59:59+00' at time zone 'Asia/Tokyo')::date = date '2027-01-01'", '月末')
 assert_sql("date_trunc('month', timestamptz '2027-01-31 15:00:00+00' at time zone 'Asia/Tokyo')::date = date '2027-02-01'", '月初')

@@ -28,11 +28,16 @@ describe("個人プランのWeb申し込み", () => {
       line_items: [{ price: planId.endsWith("yearly") ? "price_yearly" : "price_monthly", quantity: 1 }],
     }), { idempotencyKey: expect.stringMatching(new RegExp(`^checkout:home:${planId}:\\d+:email$`)) });
   });
-  it("無料体験中は決済を作成しない", async () => {
+  it("無料体験中も本人の申し込みで決済を作成し、追加の無料期間は付けない", async () => {
+    mocks.context.mockResolvedValue({ ...context, access: { ...context.access, trialActive: true } });
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.create.mock.calls[0][0].subscription_data).not.toHaveProperty("trial_end");
+    expect(mocks.create.mock.calls[0][0].subscription_data).not.toHaveProperty("trial_period_days");
+  });
+  it("無料体験中の招待メンバーは決済を作成できない", async () => {
     mocks.context.mockResolvedValue({ ...context, access: { ...context.access, trialActive: true, canPurchase: false } });
-    const response = await POST(request());
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "trial_active" });
+    expect((await POST(request())).status).toBe(403);
     expect(mocks.create).not.toHaveBeenCalled();
   });
   it("アクセスを失った招待者は契約を作成できない", async () => {

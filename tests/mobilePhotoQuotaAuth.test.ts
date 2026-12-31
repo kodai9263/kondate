@@ -18,8 +18,8 @@ beforeEach(() => {
     single: mocks.profile, maybeSingle: table === "household_billing_access" ? mocks.subscription : mocks.first,
   }) });
 });
-describe("写真の無料枠と既存モバイル認可の分離", () => {
-  it("写真の無料枠では検証済みのユーザーと家族を返す", async () => {
+describe("写真の予約前認証と既存モバイル認可の分離", () => {
+  it("写真の予約前認証では検証済みのユーザーと家族を返す", async () => {
     const auth = await authorizeMobileRequest(req(), null, { requireFamilyAccess: false });
     expect(auth).not.toBeInstanceOf(Response);
     if (auth instanceof Response) throw new Error("認証に失敗");
@@ -33,7 +33,7 @@ describe("写真の無料枠と既存モバイル認可の分離", () => {
     expect(auth).toBeInstanceOf(Response);
     expect((auth as Response).status).toBe(403);
   });
-  it("無料枠でも無効トークンと家族不明は拒否する", async () => {
+  it("予約前でも無効トークンと家族不明は拒否する", async () => {
     mocks.getUser.mockResolvedValueOnce({ data: { user: null }, error: null });
     expect((await authorizeMobileRequest(req(), null, { requireFamilyAccess: false }) as Response).status).toBe(401);
     mocks.profile.mockResolvedValueOnce({ data: null, error: null });

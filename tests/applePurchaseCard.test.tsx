@@ -52,12 +52,12 @@ describe("個人・家族プラン購入画面", () => {
     }
   });
 
-  it("無料体験中は終了日時を表示し、購入を出さず復元は残す", () => {
+  it("無料体験中も本人には購入と復元を表示し、即時課金を案内する", () => {
     const html = renderToStaticMarkup(<ApplePurchaseCard purchase={purchase} active={false} anonymous={false} online
-      access={{ ...access, canPurchase: false, canPlan: true, canShare: true, trialActive: true, trialExpiresAt: "2027-01-15T00:00:00.000Z" }} />);
+      access={{ ...access, canPurchase: true, canPlan: true, canShare: true, trialActive: true, trialExpiresAt: "2027-01-15T00:00:00.000Z" }} />);
     expect(html).toContain("無料体験中"); expect(html).toContain("2027/1/15");
-    expect(html).toContain("終了後にプランを選べます"); expect(html).toContain("自動課金はありません");
-    expect(html).not.toContain("で購入"); expect(html).not.toContain("価格を再確認");
+    expect(html).toContain("購入を確定すると、その時点から料金が発生します"); expect(html).toContain("体験終了だけでの自動課金はありません");
+    expect(html).toContain("で購入"); expect(html).toContain("価格を再確認");
     expect(html).toContain("購入を復元");
   });
 

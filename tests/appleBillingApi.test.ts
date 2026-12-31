@@ -7,7 +7,7 @@ vi.mock("@/lib/billing/access", () => ({ getHouseholdAccess: mock.access }));
 import { GET, POST, OPTIONS } from "@/app/api/mobile/v1/billing/apple/route";
 
 const trialAccess = { planId: "free", hasPaidPlan: false, canPlan: true, canShare: true, canAccess: true,
-  canPurchase: false, trialActive: true, trialExpiresAt: "2027-01-15T00:00:00.000Z", billingUserId: null };
+  canPurchase: true, trialActive: true, trialExpiresAt: "2027-01-15T00:00:00.000Z", billingUserId: null };
 const request = (body?: unknown, version: string | null = "2") => new Request("https://example.test/api/mobile/v1/billing/apple", {
   headers: { Authorization: "Bearer test-access-token-123456", Origin: "capacitor://localhost", ...(version ? { "X-Kondate-Billing-Version": version } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
   ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
@@ -27,19 +27,19 @@ describe("Apple課金APIの無料体験と購入済み権限", () => {
   it("新版は体験中でも購入済みにはせず、購入可否と終了日を返す", async () => {
     const response = await GET(request());
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ active: false, planId: "free", canPurchase: false,
+    expect(await response.json()).toMatchObject({ active: false, planId: "free", canPurchase: true,
       trialActive: true, trialExpiresAt: trialAccess.trialExpiresAt, appAccountToken: "owner-token" });
   });
 
   it.each([null, "1"])("旧版（version=%s）の体験中は既存の購入前ガードを有効にする", async version => {
     const response = await GET(request(undefined, version));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ active: true, planId: "free", canPurchase: false,
+    expect(await response.json()).toMatchObject({ active: true, planId: "free", canPurchase: true,
       trialActive: true, provider: "none", appAccountToken: "owner-token" });
   });
 
   it.each([null, "2"])("version=%sでも有料契約は購入済みのまま返す", async version => {
-    mock.access.mockResolvedValue({ ...trialAccess, planId: "family_monthly", hasPaidPlan: true, trialActive: false });
+    mock.access.mockResolvedValue({ ...trialAccess, planId: "family_monthly", hasPaidPlan: true, canPurchase: false, trialActive: false });
     const response = await GET(request(undefined, version));
     expect(await response.json()).toMatchObject({ active: true, planId: "family_monthly", canPurchase: false });
   });
@@ -60,20 +60,20 @@ describe("Apple課金APIの無料体験と購入済み権限", () => {
     expect(response.headers.get("Access-Control-Allow-Methods")).toBe("GET, POST, OPTIONS");
   });
 
-  it("体験終了後だけ購入可能な状態を返す", async () => {
+  it("体験終了後も購入可能な状態を返す", async () => {
     mock.access.mockResolvedValue({ ...trialAccess, canPlan: false, canShare: false, canPurchase: true, trialActive: false });
     const response = await GET(request());
     expect(await response.json()).toMatchObject({ active: false, canPurchase: true, trialActive: false });
   });
 
   it("個人購入済み状態を家族プランに置き換えない", async () => {
-    mock.access.mockResolvedValue({ ...trialAccess, planId: "individual_yearly", hasPaidPlan: true, canShare: false, trialActive: false });
+    mock.access.mockResolvedValue({ ...trialAccess, planId: "individual_yearly", hasPaidPlan: true, canPurchase: false, canShare: false, trialActive: false });
     const response = await GET(request());
     expect(await response.json()).toMatchObject({ active: true, planId: "individual_yearly", canPurchase: false });
   });
 
   it("新規購入不可でも署名と本人照合を経た既存購入は復元できる", async () => {
-    mock.access.mockResolvedValue({ ...trialAccess, planId: "individual_monthly", hasPaidPlan: true, canShare: false, trialActive: false });
+    mock.access.mockResolvedValue({ ...trialAccess, planId: "individual_monthly", hasPaidPlan: true, canPurchase: false, canShare: false, trialActive: false });
     const response = await POST(request({ signedTransaction: "verified-jws" }));
     expect(response.status).toBe(200);
     expect(mock.verify).toHaveBeenCalledWith("verified-jws");
