@@ -19,6 +19,7 @@ export type DailyPlanRow = {
   prep_minutes: number;
   cook_minutes: number;
   meta: Record<string, unknown> | null;
+  servings_base?: number;
   steps: DailyPlanStep[] | null;
   side_mode?: "default" | "none" | "custom";
   side_dish?: { id: string; name: string; ingredients_text: string; steps_text: string } | null;
@@ -64,7 +65,7 @@ export async function getTodayPlanState(
 
     const { data, error } = await supabase
       .from("v_daily_plan")
-      .select("plan_entry_id,household_id,meal_type,recipe_name,prep_minutes,cook_minutes,meta,steps,side_mode,side_dish")
+      .select("plan_entry_id,household_id,meal_type,recipe_name,prep_minutes,cook_minutes,meta,steps,side_mode,side_dish,servings_base")
       .eq("date", fallbackToday.date);
     if (error) return fallback;
 
@@ -90,6 +91,11 @@ export function mergeTodayPlan(fallbackToday: PlanMeal, rows: DailyPlanRow[]): P
   if (!dinner) return fallbackToday;
 
   const meta = dinner.meta ?? {};
+  const validBase = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
+  const servingsBase = validBase(dinner.servings_base) ? dinner.servings_base
+    : validBase(meta.servings_base) ? meta.servings_base
+    : dinner.recipe_name === fallbackToday.dinner.dinner && validBase(fallbackToday.dinner.servingsBase) ? fallbackToday.dinner.servingsBase
+    : undefined;
   const morning = getStepTexts(dinner, "morning");
   const defaultEvening = getStepTexts(dinner, "evening");
   const seasoningSteps = getStepTexts(dinner, "seasoning");
@@ -125,13 +131,14 @@ export function mergeTodayPlan(fallbackToday: PlanMeal, rows: DailyPlanRow[]): P
       cookMin: dinner.cook_minutes,
       ...(meta.step_customization !== true && typeof meta.total_minutes === "number" ? { totalMin: meta.total_minutes } : {}),
       ...(Array.isArray(meta.recipe_notes) ? { recipeNotes: meta.recipe_notes.filter((note): note is string => typeof note === "string") } : {}),
-      ...(typeof meta.servings_base === "number" ? { servingsBase: meta.servings_base } : {}),
-      ingredientsScalable: meta.recipe_detail_version === 2 && meta.step_customization !== true,
+      servingsBase,
+      ingredientsScalable: servingsBase !== undefined,
       morning,
       evening,
       seasonings: ingredients,
       sideSteps: sideMode === "custom" ? resolveCustomSideSteps(selectedSide) : undefined,
       sideServingsBase: sideMode === "custom" ? selectedSide?.servingsBase : undefined,
+      hasSeparateSide: sideMode === "custom",
     },
   };
 }

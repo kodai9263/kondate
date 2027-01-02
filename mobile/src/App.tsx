@@ -5,7 +5,8 @@ import { ApplePurchaseCard, useApplePurchases } from "./MobilePurchases";
 import { signupValidationMessage } from "./signupValidation";
 import { Menu } from "./MobileMenu";
 import { Planner } from "./MobilePlanner";
-import { TodaySteps, ReminderEditor } from "./ContentSections";
+import { ReminderEditor } from "./ContentSections";
+import { MobileTodayDinner } from "./MobileTodayDinner";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -318,6 +319,15 @@ export function App() {
     });
     return () => { cancelled = true; };
   }, [accessToken, refreshEpoch]);
+
+  useEffect(() => {
+    if (!accessToken || !todaySnapshot?.today.date) return;
+    const nextDay = Date.parse(`${todaySnapshot.today.date}T00:00:00+09:00`) + 86_400_000;
+    if (!Number.isFinite(nextDay)) return;
+    // 画面を開いたままでも、日付が変わったら通常人数の新しい献立を取得する。
+    const timer = window.setTimeout(() => setRefreshEpoch(value => value + 1), Math.max(0, nextDay - Date.now() + 1000));
+    return () => window.clearTimeout(timer);
+  }, [accessToken, todaySnapshot?.today.date]);
 
   useEffect(() => {
     if (!accessToken || activeTab !== "settings") return;
@@ -806,14 +816,16 @@ export function App() {
               <h2>{todaySnapshot.today.breakfast?.name ?? "朝ごはんの予定はありません"}</h2>
               {todaySnapshot.today.breakfast?.tasks?.length ? <ul>{todaySnapshot.today.breakfast.tasks.map((task, index) => <li key={`${index}:${task}`}>{task}</li>)}</ul> : null}
             </section>
-            <section className="today-card"><p className="section-tag">夜ごはん</p>
-              <h2>{todaySnapshot.today.dinner.dinner}</h2>
-              {todaySnapshot.today.dinner.side && <p className="today-side">副菜：{todaySnapshot.today.dinner.side}</p>}
-              {todaySnapshot.today.dinner.totalMin !== undefined && <p className="today-time">目安 {todaySnapshot.today.dinner.totalMin}分</p>}
-              <TodaySteps title="材料・調味料" steps={todaySnapshot.today.dinner.seasonings} />
-              <TodaySteps title="作ること" steps={todaySnapshot.today.dinner.evening} />
-              <TodaySteps title="副菜の手順" steps={todaySnapshot.today.dinner.sideSteps ?? []} />
-            </section>
+            {accessToken && <MobileTodayDinner key={`${userId}:${todaySnapshot.today.date}`} snapshot={todaySnapshot} accessToken={accessToken} online={online}
+              onSaved={state => {
+                if (currentUserId.current !== userId) return;
+                setTodaySnapshot(current => current?.today.date === todaySnapshot.today.date
+                  ? { ...current, dinnerServingState: state, servings: state.servings } : current);
+                // 人数変更後の買い物は、再取得が完了するまで古い分量を編集させない。
+                shoppingRevision.current += 1;
+                setCachedOnly(true);
+                setRefreshEpoch(value => value + 1);
+              }} />}
           </>}
           {!todaySnapshot && !todayError && <p className="loading" role="status">今日の献立を読み込み中…</p>}
         </section> : <>

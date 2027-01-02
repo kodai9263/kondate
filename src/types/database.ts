@@ -85,6 +85,12 @@ export type Database = {
         };
         Relationships: [];
       };
+      household_dinner_servings: {
+        Row: { household_id: string; date: string; adult_count: number; child_count: number; updated_at: string };
+        Insert: { household_id: string; date: string; adult_count: number; child_count: number; updated_at?: string };
+        Update: { adult_count?: number; child_count?: number; updated_at?: string };
+        Relationships: [];
+      };
       household_subscriptions: {
         Row: {
           household_id: string;
@@ -263,7 +269,7 @@ export type Database = {
     Views: {
       v_daily_plan: {
         Row: { plan_entry_id: string; household_id: string; date: string; meal_type: string; recipe_name: string;
-          prep_minutes: number; cook_minutes: number; meta: Json; steps: Json; side_mode: string; side_dish: Json };
+          prep_minutes: number; cook_minutes: number; meta: Json; steps: Json; side_mode: string; side_dish: Json; servings_base: number };
         Relationships: [];
       };
       household_billing_access: {
@@ -277,6 +283,7 @@ export type Database = {
       };
     };
     Functions: {
+      save_today_dinner_servings: { Args: { target_date: string; adults: number | null; children: number | null }; Returns: Json };
       configure_first_week: { Args: { start_input: string; adults: number; children: number; allergens: string[] }; Returns: undefined };
       publish_recipe_with_rights: { Args: { target_id: string; expected_revision: string; expected_version: number; rights_confirmed: boolean }; Returns: string };
       save_household_recipe_with_rights: { Args: { target_id: string; request_id: string; expected_revision: string | null; fields: Json; visibility: string; expected_publication_version: number; rights_confirmed: boolean }; Returns: string };
