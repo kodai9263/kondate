@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { officialNutritionRecipes } from "./fixtures/legacy-standard/catalog";
 import { resolveMonthlyDinnerPlan } from "@/lib/nutrition/planner";
 import { buildPlannedShopping } from "@/lib/shopping/build";
-import { isCookingWaterOrIce, parseIngredientLine } from "@/lib/shopping/ingredients";
+import { isShoppingStaple, parseIngredientLine } from "@/lib/shopping/ingredients";
 import { formatShoppingPeriod, getShoppingPeriod, isShoppingRange, shoppingDates } from "@/lib/shopping/period";
 import type { PlannedDinner } from "@/types/nutrition";
 import type { BreakfastVersion } from "@/lib/breakfast/settings";
@@ -95,14 +95,14 @@ describe("献立からの材料集計", () => {
   it("大根の重量や不明量を推測で本数に足さず、他の野菜に長さ換算を適用しない", () => {
     const ingredientsText = "大根 1本\n大根 300g\n大根 適量\nにんじん 10cm\nにんじん 1本";
     const result = build([{ ...dinner("hamburg"), recipe: { ...recipe("hamburg"), isCustom: true, servingsBase: 4, ingredientsText } }]);
-    expect(labels(result)).toEqual(["大根 1本 ＋ 300g ＋ 1回分・数量確認 適量", "にんじん 10cm ＋ 1本"]);
+    expect(labels(result)).toEqual(["大根 1本 ＋ 300g ＋ 使う量を確認（1回分） 適量", "にんじん 10cm ＋ 1本"]);
   });
 
   it("調理用の水と氷を除外し、水菜・水煮缶・飲料は残す", () => {
     const result = build([{ ...dinner("hamburg"), recipe: { ...recipe("hamburg"), isCustom: true,
       ingredientsText: "水 800ml\n氷 適量\n水（調理用） 大さじ4\n水菜 1束\n大豆水煮缶 1缶\nミネラルウォーター 1本" } }], [breakfast(["水 100ml", "氷 少々"])]);
     const names = result.groups.flatMap((group) => group.items.map((item) => item.label));
-    expect(names).toEqual(expect.arrayContaining(["水菜 1束", "大豆水煮缶 1缶", "ミネラルウォーター"]));
+    expect(names).toEqual(expect.arrayContaining(["水菜 1束", "大豆水煮缶 1缶", "ミネラルウォーター 1本"]));
     expect(names).toHaveLength(3);
     expect(result.groups.some((group) => group.category === "水・氷（調理用）")).toBe(false);
   });
@@ -228,7 +228,7 @@ describe("献立からの材料集計", () => {
     const result = labels(build([dinner("hamburg")], [breakfast(["卵 2個", "牛乳 200ml"])]));
     expect(result).toContain("卵 15個");
     // 大さじ3は45mlとして朝食と合算する。
-    expect(result).toContain("牛乳 1445ml");
+    expect(result).toContain("牛乳 1.445L");
   });
   it("購入済みの利用日だけを差し引き、期間を延ばした分は新しく表示する", () => {
     const dinners = ["2026-09-19", "2026-09-20", "2026-09-21", "2026-09-22"].map((date) => ({
@@ -257,23 +257,22 @@ describe("献立からの材料集計", () => {
     const off = { ...next, effective_date: "2026-09-24", enabled: false };
     expect(labels(build([], [old, next, off]))).toEqual(["卵 6個", "牛乳 400ml"]);
   });
-  it("単位をそろえ、木綿と絹・生米と炊飯後の米を混ぜない", () => {
+  it("単位をそろえ、木綿と絹は別に残し、米・炊飯後のごはんは除く", () => {
     const result = labels(build([], [breakfast(["豚こま肉 0.1kg", "豚こま 200g", "木綿豆腐 1丁", "絹ごし豆腐 1丁", "米 1合", "温かいごはん 100g"])]));
-    expect(result).toContain("豚こま肉 2100g");
+    expect(result).toContain("豚こま肉 2.1kg");
     expect(result).toContain("木綿豆腐 7丁");
     expect(result).toContain("絹ごし豆腐 7丁");
-    expect(result).toContain("米 7合");
-    expect(result).toContain("ごはん（炊飯後） 700g");
+    expect(result).toHaveLength(3);
   });
   it("数量なし・不明な表記は消さず、回数と原文を残す", () => {
     const result = build([], [breakfast(["果物", "卵 1〜2個", "牛乳 1本（500ml）"])]);
     for (const item of result.groups.flatMap((group) => group.items)) expect(item.contributions).toHaveLength(7);
-    expect(labels(result)).toContain("果物 7回分・数量確認");
-    expect(labels(result)).toContain("卵 7回分・数量確認 1〜2個");
+    expect(labels(result)).toContain("果物 使う量を確認（7回分）");
+    expect(labels(result)).toContain("卵 使う量を確認（7回分） 1〜2個");
   });
   it("基準人数がない自作レシピを勝手に人数換算しない", () => {
     const result = build([{ ...dinner("hamburg"), recipe: { ...recipe("hamburg"), servingsBase: undefined, isCustom: true, ingredientsText: "合いびき肉 300g" } }]);
-    expect(labels(result)).toEqual(["合いびき肉 300g・人数分を確認"]);
+    expect(labels(result)).toEqual(["合いびき肉 300g（人数に合わせて調整）"]);
     expect(result.warnings.some((warning) => warning.includes("基準人数が不明"))).toBe(true);
   });
   it.each(officialNutritionRecipes)("公式109品の材料を捨てず数量表記を解釈する：$id", (recipe) => {
@@ -281,7 +280,7 @@ describe("献立からの材料集計", () => {
     const contributions = result.groups.flatMap((group) => group.items.flatMap((item) => item.contributions));
     for (const line of recipe.ingredientsText!.split("\n")) {
       for (const ingredient of parseIngredientLine(line)) {
-        if (isCookingWaterOrIce(ingredient.name)) continue;
+        if (isShoppingStaple(ingredient.name)) continue;
         expect(contributions.some((source) => source.original === ingredient.original), ingredient.original).toBe(true);
         if (!/適量|少々/.test(ingredient.original)) expect(ingredient.amount, ingredient.original).not.toBeNull();
       }

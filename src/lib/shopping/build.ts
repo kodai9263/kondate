@@ -1,8 +1,8 @@
 import { breakfastForDate, type BreakfastVersion } from "@/lib/breakfast/settings";
 import type { PlannedDinner } from "@/types/nutrition";
 import { isDefaultSideIngredientLine, isSeparateSideIngredient, replaceSideIngredients, resolveDinnerIngredients } from "@/lib/nutrition/sideDish";
-import { formatIngredientAmount, ingredientCategory, isCookingWaterOrIce, normalizedQuantity, parseIngredientLine } from "./ingredients";
-import { purchaseIngredient } from "./purchaseIngredient";
+import { formatIngredientAmount, formatShoppingAmount, ingredientCategory, isShoppingStaple, normalizedQuantity, parseIngredientLine } from "./ingredients";
+import { formatProducePurchaseAmount, purchaseIngredient } from "./purchaseIngredient";
 import { shoppingDates } from "./period";
 
 export type ShoppingContribution = { key: string; date: string; meal: string; menuName?: string; original: string; scale: number };
@@ -17,7 +17,7 @@ export function buildPlannedShopping({ start, end, dinners, breakfastVersions, s
 }) {
   const dates = shoppingDates(start, end);
   const byDate = new Map(dinners.map((day) => [day.date, day]));
-  const entries = new Map<string, { name: string; unit: string; note: string; amount: number | null; contributions: ShoppingContribution[]; unscaled: boolean; estimated: boolean; approximate: boolean }>();
+  const entries = new Map<string, { name: string; unit: string; note: string; amount: number | null; contributions: ShoppingContribution[]; unscaled: boolean; estimated: boolean; approximate: boolean; estimatedProduce: boolean }>();
   const purchasedKeys = new Set(purchasedContributionKeys ?? []);
   const contributionOccurrences = new Map<string, number>();
   const warnings: string[] = [];
@@ -25,7 +25,7 @@ export function buildPlannedShopping({ start, end, dinners, breakfastVersions, s
   function add(line: string, date: string, meal: string, scale: number, unscaled = false, menuName = meal) {
     for (const legacy of parseIngredientLine(line)) {
       let ingredient = legacy;
-      if (isCookingWaterOrIce(ingredient.name)) continue;
+      if (isShoppingStaple(ingredient.name)) continue;
       let [amount, unit] = ingredient.amount === null ? [null, ""] : normalizedQuantity(ingredient.amount * scale, ingredient.unit);
       const contributionBase = JSON.stringify([date, meal, ingredient.original, ingredient.name, amount, unit, ingredient.note, scale, unscaled]);
       const occurrence = contributionOccurrences.get(contributionBase) ?? 0;
@@ -45,8 +45,9 @@ export function buildPlannedShopping({ start, end, dinners, breakfastVersions, s
         existing.contributions.push(contribution);
         existing.estimated ||= estimated;
         existing.approximate ||= purchase.approximate;
+        existing.estimatedProduce ||= purchase.estimatedProduce;
         existing.note = [...new Set([existing.note, ingredient.note].flatMap((note) => note.split("・")).filter(Boolean))].join("・");
-      } else entries.set(key, { name: ingredient.name, unit, note: ingredient.note, amount, contributions: [contribution], unscaled, estimated, approximate: purchase.approximate });
+      } else entries.set(key, { name: ingredient.name, unit, note: ingredient.note, amount, contributions: [contribution], unscaled, estimated, approximate: purchase.approximate, estimatedProduce: purchase.estimatedProduce });
     }
   }
   for (const date of dates) {
@@ -71,12 +72,6 @@ export function buildPlannedShopping({ start, end, dinners, breakfastVersions, s
         const isSide = plannedDinner?.sideMode === "custom" ? index >= mainLineCount : isDefaultSideIngredientLine(line, dinner.side);
         const menuName = isSide ? (plannedDinner?.sideMode === "custom" ? plannedDinner.sideDish?.name : dinner.side) || dinner.name : dinner.name;
         add(line, date, dinner.name, sideBase ? servings / sideBase : scalable ? servings / base : 1, !sideBase && !scalable, menuName);
-      }
-      // おかずの公式レシピに省略されている主食を、推測の数量で埋めない。
-      const hasStaple = dinnerIngredientsText.split(/\r?\n/).flatMap(parseIngredientLine)
-        .some((ingredient) => /^(米$|ごはん|ご飯|食パン|パン$|.*麺|.*うどん|.*そうめん|スパゲ|マカロニ)/.test(ingredient.name));
-      if (!dinner.isCustom && !dinner.isCommunity && dinner.proteinSource !== "noodle" && !hasStaple) {
-        add("ごはん（炊飯後） 適量", date, dinner.name, 1);
       }
     }
     if (breakfast) {
@@ -111,12 +106,15 @@ export function buildPlannedShopping({ start, end, dinners, breakfastVersions, s
     const storedQuantity = entry.amount === null ? `${count}回分・数量確認` : `${formatIngredientAmount(entry.amount, entry.unit)}${entry.unscaled ? "・人数分を確認" : ""}`;
     // 鶏もも・むねは合計後に購入枚数へ切り上げる。重量は必要量の目安として残す。
     const chickenSheets = entry.amount !== null && entry.unit === "g" && /^(鶏もも肉|鶏むね肉)$/.test(entry.name);
-    const amountLabel = entry.estimated
+    // 野菜も人数・日数・個数表記を合算してから切り上げ、余分な購入を避ける。
+    const amountLabel = entry.estimatedProduce && entry.amount !== null
+      ? formatProducePurchaseAmount(entry.name, entry.amount)
+      : entry.estimated
       ? `約${Math.ceil(entry.amount! - 1e-9)}本（必要量約${formatIngredientAmount(entry.amount!, entry.unit)}・1本約30cm）`
       : chickenSheets
-      ? `約${Math.ceil((entry.amount! - 1e-9) / 300)}枚（必要量${formatIngredientAmount(entry.amount!, entry.unit)}・1枚約300g）`
-      : entry.amount === null ? `${count}回分・数量確認` : `${entry.approximate ? "約" : ""}${formatIngredientAmount(entry.amount, entry.unit)}`;
-    const quantity = `${amountLabel}${entry.amount !== null && entry.unscaled ? "・人数分を確認" : ""}`;
+      ? `約${Math.ceil((entry.amount! - 1e-9) / 300)}枚（必要量${formatShoppingAmount(entry.amount!, entry.unit)}・1枚約300g）`
+      : entry.amount === null ? `使う量を確認（${count}回分）` : `${entry.approximate ? "約" : ""}${formatShoppingAmount(entry.amount, entry.unit)}`;
+    const quantity = `${amountLabel}${entry.amount !== null && entry.unscaled ? "（人数に合わせて調整）" : ""}`;
 
     const label = `${entry.name} ${quantity}${entry.note ? ` ${entry.note}` : ""}`;
     // nameはDBの識別にも使う。長文も省略せず、保存キーはサーバー側で付ける。

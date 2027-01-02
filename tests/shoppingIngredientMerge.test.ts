@@ -23,17 +23,17 @@ describe("全材料の買い物集約", () => {
   it("分数と全角の個数注記も読める", () => {
     expect(labels("玉葱 １００g（約１／２個）\nたまねぎ 1コ")).toEqual(["玉ねぎ 約1.5個"]);
   });
-  it("異なる単位は推測せず内訳として一行にまとめる", () => {
-    expect(labels("トマト 200g\nトマト 2個\nトマト 100g\nトマト 1パック")).toEqual(["トマト 300g ＋ 2個 ＋ 1パック"]);
+  it("トマトの重量は個数にまとめ、パックの中身は推測せず分ける", () => {
+    expect(labels("トマト 200g\nトマト 2個\nトマト 100g\nトマト 1パック")).toEqual(["トマト 約4個（1個約150g） ＋ 1パック"]);
   });
   it("種類・部位・加工状態を勝手にまとめない", () => {
     const result = items("木綿豆腐 1丁\n絹ごし豆腐 1丁\n豚バラ肉 100g\n豚こま肉 100g\n鶏もも肉 100g\n鶏むね肉 100g\n生わかめ 10g\n乾燥わかめ 10g\n米 1合\nご飯 100g");
-    expect(result).toHaveLength(10);
+    expect(result).toHaveLength(8);
   });
   it("範囲・不明量の原文を残して確定量と同じ行にする", () => {
     const result = items("卵 2個\n玉子 1〜2個\n卵 適量");
     expect(result).toHaveLength(1);
-    expect(result[0].label).toBe("卵 2個 ＋ 1回分・数量確認 1〜2個 ＋ 1回分・数量確認 適量");
+    expect(result[0].label).toBe("卵 2個 ＋ 使う量を確認（1回分） 1〜2個 ＋ 使う量を確認（1回分） 適量");
     expect(result[0].needsReview).toBe(true);
     expect(result[0].contributions.map((item) => item.original)).toEqual(["卵 2個", "玉子 1〜2個", "卵 適量"]);
   });
@@ -72,7 +72,7 @@ describe("全材料の買い物集約", () => {
       dinners: [make("人参 1本"), { ...make("にんじん 1本"), date: "2026-10-25", recipe: { ...make("にんじん 1本").recipe, servingsBase: undefined } }] });
     const rows = result.groups.flatMap((group) => group.items);
     expect(rows).toHaveLength(1);
-    expect(rows[0].label).toBe("にんじん 0.5本 ＋ 1本・人数分を確認");
+    expect(rows[0].label).toBe("にんじん 0.5本 ＋ 1本（人数に合わせて調整）");
     expect(rows[0].needsReview).toBe(true);
   });
 });

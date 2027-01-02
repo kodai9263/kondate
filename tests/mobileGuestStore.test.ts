@@ -38,7 +38,7 @@ describe("登録なしの端末内データ", () => {
     state = addPlanIngredients(state, "2026-11-18") as typeof state;
     state.shopping[0].checked = true;
     state = addPlanIngredients(state, "2026-11-18") as typeof state;
-    expect(state.shopping).toHaveLength(2);
+    expect(state.shopping).toHaveLength(1);
     expect(state.shopping[0].checked).toBe(true);
     state.plans["2026-11-18"] = { ...own, ingredients: ["卵 2個"] };
     expect(addPlanIngredients(state, "2026-11-18").shopping.map(item => item.name)).toEqual(["卵 2個"]);
@@ -47,6 +47,30 @@ describe("登録なしの端末内データ", () => {
     const state = addPlanIngredients({ ...emptyGuestState(), plans: { "2026-11-18": own, "2026-11-19": null }, shopping: [{ id: "manual", name: "牛乳", checked: false }] }, "2026-11-18");
     expect(addPlanIngredients(state, "2026-11-19")).toEqual(state);
     expect(state.shopping[0].name).toBe("牛乳");
+  });
+  it("献立からの追加は野菜を個数にし、水・米を除くが、手入力した米は残す", () => {
+    const recipe = { ...own, ingredients: ["玉ねぎ 300g", "じゃがいも 0.5kg", "水 200ml・米 1合", "米粉 100g"] };
+    const state = addPlanIngredients({ ...emptyGuestState(), plans: { "2026-11-18": recipe },
+      shopping: [{ id: "manual", name: "米 5kg", checked: true }] }, "2026-11-18");
+    expect(state.shopping.map(item => item.name)).toEqual([
+      "米 5kg", "玉ねぎ 約2個（1個約200g）", "じゃがいも 約4個（1個約150g）", "米粉 100g",
+    ]);
+    expect(state.shopping[0].checked).toBe(true);
+    expect(recipe.ingredients).toEqual(["玉ねぎ 300g", "じゃがいも 0.5kg", "水 200ml・米 1合", "米粉 100g"]);
+  });
+  it("同じ日の野菜は重量と個数を合算してから切り上げ、再追加してもチェックを維持する", () => {
+    const recipe = { ...own, ingredients: ["玉ねぎ 50g", "玉葱 50g", "玉ねぎ 1/2個"] };
+    const state = addPlanIngredients({ ...emptyGuestState(), plans: { "2026-11-18": recipe } }, "2026-11-18");
+    expect(state.shopping.map(item => item.name)).toEqual(["玉ねぎ 約1個（1個約200g）"]);
+    state.shopping[0].checked = true;
+    expect(addPlanIngredients(state, "2026-11-18").shopping[0].checked).toBe(true);
+  });
+  it("登録なし利用でも束・丁を優先し、大きな分量と野菜の購入単位を表示する", () => {
+    const recipe = { ...own, ingredients: ["小松菜 2束（400g）", "木綿豆腐 1丁（300g）", "牛乳 1000ml", "豚こま肉 1500g", "ナス 200g"] };
+    const state = addPlanIngredients({ ...emptyGuestState(), plans: { "2026-11-18": recipe } }, "2026-11-18");
+    expect(state.shopping.map(item => item.name)).toEqual([
+      "小松菜 2束", "木綿豆腐 1丁", "牛乳 1L", "豚こま肉 1.5kg", "なす 約3本（1本約80g）",
+    ]);
   });
   it("保存済み献立は一覧から料理を削除しても残る", () => {
     const state = { ...emptyGuestState(), recipes: [], plans: { "2026-11-18": own } };

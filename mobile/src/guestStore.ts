@@ -1,5 +1,7 @@
 import reviewedRecipes from "../../src/lib/nutrition/reviewedRecipes.json";
 import { quickWeeknightRecipes } from "../../src/lib/nutrition/quickWeeknightRecipes";
+import { formatShoppingAmount, isShoppingStaple, parseIngredientLine } from "../../src/lib/shopping/ingredients";
+import { formatProducePurchaseAmount, purchaseIngredient } from "../../src/lib/shopping/purchaseIngredient";
 
 export type GuestRecipe = { id: string; name: string; minutes: number; servings: number; ingredients: string[]; steps: string[]; custom: boolean };
 export type GuestState = {
@@ -65,7 +67,24 @@ export function addPlanIngredients(state: GuestState, day: string): GuestState {
   if (!recipe) return state;
   const prefix = `plan:${day}:`;
   const previous = state.shopping.filter(item => item.source === day);
-  return { ...state, shopping: [...state.shopping.filter(item => item.source !== day), ...recipe.ingredients.map((name, index) => ({
+  const ingredients = recipe.ingredients.flatMap(parseIngredientLine).filter(ingredient => !isShoppingStaple(ingredient.name));
+  const purchases = ingredients.map(purchaseIngredient);
+  const estimates = new Map(purchases.filter(item => item.estimatedProduce).map(item => [item.name, item.unit]));
+  const added = new Set<string>();
+  const names = purchases.flatMap(purchase => {
+    if (purchase.amount === null) return [purchase.original];
+    if (estimates.get(purchase.name) !== purchase.unit) {
+      return [`${purchase.name} ${purchase.approximate ? "約" : ""}${formatShoppingAmount(purchase.amount, purchase.unit)}${purchase.note ? ` ${purchase.note}` : ""}`];
+    }
+    if (added.has(purchase.name)) return [];
+    added.add(purchase.name);
+    // 同じ日の同じ野菜は、各材料行で切り上げず合計してから購入個数にする。
+    const same = purchases.filter(item => item.name === purchase.name && item.unit === purchase.unit && item.amount !== null);
+    const amount = same.reduce((total, item) => total + item.amount!, 0);
+    const notes = [...new Set(same.map(item => item.note).filter(Boolean))].join("・");
+    return [`${purchase.name} ${formatProducePurchaseAmount(purchase.name, amount)}${notes ? ` ${notes}` : ""}`];
+  });
+  return { ...state, shopping: [...state.shopping.filter(item => item.source !== day), ...names.map((name, index) => ({
     id: `${prefix}${index}`, name, source: day, checked: previous.find(item => item.name === name)?.checked ?? false,
   }))] };
 }
