@@ -9,6 +9,8 @@ const names: Record<string, string> = {
   しめじ: "しめじ", シメジ: "しめじ", えのき茸: "えのき", えのきだけ: "えのき", エノキ: "えのき",
   生姜: "生姜", ショウガ: "生姜", にんにく: "にんにく", ニンニク: "にんにく", 大蒜: "にんにく",
   みそ: "味噌", ミソ: "味噌", 玉子: "卵", たまご: "卵", タマゴ: "卵",
+  とまと: "トマト", ぴーまん: "ピーマン",
+  長ネギ: "長ねぎ", 長葱: "長ねぎ", ホウレン草: "ほうれん草",
 };
 const numeric = String.raw`(?:\d+(?:\.\d+)?|\d+/\d+)`;
 const annotatedQuantity = new RegExp(`^\\(約?(${numeric})\\s*(個|コ|本|枚|丁|束|袋|パック|ml|cc|L)\\)$`);
@@ -17,10 +19,33 @@ const valueOf = (text: string) => {
   return b === undefined ? a : a / b;
 };
 
-export function purchaseIngredient(legacy: Ingredient): Ingredient & { approximate: boolean } {
+// 買い物用の目安。品種や大きさで差があるため、換算時は「約」と基準重量を表示する。
+const produceSizes: Record<string, { grams: number; unit: string }> = {
+  玉ねぎ: { grams: 200, unit: "個" },
+  じゃがいも: { grams: 150, unit: "個" },
+  にんじん: { grams: 150, unit: "本" },
+  トマト: { grams: 150, unit: "個" },
+  なす: { grams: 80, unit: "本" },
+  きゅうり: { grams: 100, unit: "本" },
+  ピーマン: { grams: 35, unit: "個" },
+};
+
+// 大きさのばらつく袋・束・丁は重量から推測せず、レシピに書かれた単位だけを使う。
+const statedPurchaseUnits: Record<string, string[]> = {
+  小松菜: ["束", "袋"], ほうれん草: ["束", "袋"], しめじ: ["パック", "袋"], えのき: ["袋", "パック"],
+  豆腐: ["丁", "パック"], 木綿豆腐: ["丁", "パック"], 絹ごし豆腐: ["丁", "パック"],
+};
+
+export function formatProducePurchaseAmount(name: string, amount: number) {
+  const size = produceSizes[name];
+  return `約${Math.ceil(amount - 1e-9)}${size.unit}（1${size.unit}約${size.grams}g）`;
+}
+
+export function purchaseIngredient(legacy: Ingredient): Ingredient & { approximate: boolean; estimatedProduce: boolean } {
   let ingredient = { ...legacy };
   let size = "";
   let approximate = false;
+  let estimatedProduce = false;
   // 「大1コ」「大きめ6コ」「大さじ2程度」を読み取る。範囲や代替材料は確定量にしない。
   if (legacy.amount === null && !/[〜~～→]|または|もしくは|\sor\s/.test(legacy.original)) {
     let text = legacy.original.replace(/(\d)コ/g, "$1個").replace(/cc\b/gi, "ml");
@@ -50,7 +75,7 @@ export function purchaseIngredient(legacy: Ingredient): Ingredient & { approxima
     }
   }
   if (ingredient.amount !== null) {
-    // 重量に明記された個数だけを採用し、食材の標準重量からは推測しない。
+    // レシピに個数の注記がある場合は、標準重量よりその個数を優先する。
     const annotation = ingredient.note.match(annotatedQuantity);
     if (annotation && (ingredient.unit === "g" || ingredient.unit === "kg" || /^(ml|cc|L)$/.test(annotation[2]))) {
       const amount = valueOf(annotation[1]);
@@ -62,9 +87,24 @@ export function purchaseIngredient(legacy: Ingredient): Ingredient & { approxima
       }
     }
     [ingredient.amount, ingredient.unit] = normalizedQuantity(ingredient.amount, ingredient.unit);
+    const produceSize = produceSizes[ingredient.name];
+    const purchaseUnits = produceSize ? [produceSize.unit] : statedPurchaseUnits[ingredient.name];
+    if (purchaseUnits && ingredient.unit === "g") {
+      // 旧パーサーが「1個（200g）」を重量にした場合も、明記された個数を優先する。
+      const withoutWeight = legacy.original.replace(/\s*\(約?\d+(?:\.\d+)?\s*(?:g|kg)\)$/, "").replace(/(\d)コ/g, "$1個");
+      const statedCount = parseIngredientLine(withoutWeight)[0];
+      if (statedCount?.amount !== null && purchaseUnits.includes(statedCount?.unit)) {
+        ingredient.amount = statedCount.amount;
+        ingredient.unit = statedCount.unit;
+      } else if (produceSize) {
+        ingredient.amount /= produceSize.grams;
+        ingredient.unit = produceSize.unit;
+        estimatedProduce = true;
+      }
+    }
     // 小さじ・大さじは体積なのでmlと合算できる。重量との密度換算はしない。
     if (ingredient.unit === "小さじ") { ingredient.amount *= 5; ingredient.unit = "ml"; }
   }
   if (size) ingredient.note = [ingredient.note, `${size}を含む`].filter(Boolean).join("・");
-  return { ...ingredient, approximate };
+  return { ...ingredient, approximate, estimatedProduce };
 }

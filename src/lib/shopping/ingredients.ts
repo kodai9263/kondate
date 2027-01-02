@@ -81,8 +81,20 @@ export function formatIngredientAmount(amount: number, unit: string) {
   return `${value}${unit}`;
 }
 
+// 保存キーの数量表記は変えず、画面の大きな重量・体積だけ読みやすくする。
+export function formatShoppingAmount(amount: number, unit: string) {
+  if ((unit === "g" || unit === "ml") && amount >= 1000) {
+    const value = Math.ceil((amount - 1e-9) * 100) / 100 / 1000;
+    return `${Number(value.toFixed(5))}${unit === "g" ? "kg" : "L"}`;
+  }
+  return formatIngredientAmount(amount, unit);
+}
+
 export function ingredientCategory(name: string) {
   if (/^(水|氷)$/.test(name)) return "水・氷（調理用）";
+  // 商品名の「ソース」「ルー」だけで調味料と判定すると、必要な購入量が消えてしまう。
+  if (/^(?:市販の?|レトルト)?(?:ミートソース|パスタソース|レトルトカレー)(?:（|\(|$)/.test(name)) return "冷凍・缶詰・乾物";
+  if (/^(?:ミネラルウォーター|炭酸水|ジュース)(?:（|\(|$)/.test(name)) return "野菜・その他";
   if (/豆腐|厚揚げ|油揚げ|卵|牛乳|豆乳|バター|チーズ|ヨーグルト|納豆/.test(name)) return "豆腐・卵・乳";
   if (/醤油|みりん|酒|砂糖|塩|こしょう|胡椒|味噌|酢|油|だし|コンソメ|スープの素|鶏がら|ソース|たれ|ポン酢|ケチャップ|マヨネーズ|ドレッシング|ごま|豆板醤|甜麺醤|カレー粉|ルウ|ルー|マスタード|片栗粉|薄力粉|小麦粉|パン粉|乾燥パセリ|唐辛子/.test(name)) return "調味料(在庫確認)";
   if (/肉|鶏|豚|牛|ハム|ウインナー|手羽|レバー/.test(name)) return "肉";
@@ -98,4 +110,13 @@ export function isCookingWaterOrIce(name: string) {
   return /^(水|氷)$/.test(plainName)
     || /^水\s*\d+(?:\.\d+)?\s*cc$/i.test(plainName)
     || /^水\s*(?:ひたひた|かぶるくらい|かぶる程度|適量|少々)$/.test(plainName);
+}
+
+// 自動追加する材料だけに適用する。米粉・米酢やパックごはんなどの商品は残す。
+export function isShoppingStaple(name: string) {
+  const plainName = name.normalize("NFKC").replace(/\([^)]*\)/g, "").trim();
+  if (/または|もしくは|\sor\s/.test(plainName)) return false;
+  return isCookingWaterOrIce(name)
+    || /^(?:水|氷|お湯|湯|熱湯|ぬるま湯|冷水)(?:\s|$)/.test(plainName)
+    || /^(?:お?米|白米|精白米|うるち米|無洗米|玄米|もち米|ごはん|ご飯|白飯|白ごはん|白ご飯|温かいごはん|温かいご飯|炊いたごはん|炊いたご飯)(?:\s|$)/.test(plainName);
 }
