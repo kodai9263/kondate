@@ -1,8 +1,9 @@
 vi.mock("@/lib/billing/firstWeek.server", () => ({ getFirstWeekAccess: async () => ({ canPlan: true, paid: true, trial: { start_date: null, selected_start: "2026-09-26" }, user: { is_anonymous: false } }) }));
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, completions: [] as Array<Record<string, unknown>>, planner: vi.fn(), resolve: vi.fn() }));
+const mock = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, completions: [] as Array<Record<string, unknown>>, planner: vi.fn(), resolve: vi.fn(), overrides: vi.fn() }));
 vi.mock("@/lib/family/server", () => ({ getCurrentHouseholdPreferences: async () => ({ shoppingDay: 6, adultCount: 4, childCount: 0 }) }));
+vi.mock("@/lib/family/dinnerServings.server", () => ({ getDinnerServingOverrides: mock.overrides }));
 vi.mock("@/lib/breakfast/server", () => ({ getBreakfastVersions: async () => ({ versions: [], error: null }) }));
 vi.mock("@/lib/nutrition/server", () => ({ getHouseholdPlannerContext: mock.planner }));
 vi.mock("@/lib/nutrition/planner", () => ({ resolveMonthlyDinnerPlan: mock.resolve }));
@@ -22,6 +23,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mock.settings = { shopping_day: 6, shopping_period_mode: "custom", shopping_range_start: "2026-09-30", shopping_range_end: "2026-11-01" };
   mock.completions = [];
+  mock.overrides.mockResolvedValue({});
   mock.planner.mockImplementation(async (year, month) => ({ year, month }));
   mock.resolve.mockImplementation((year: number, month: number) => {
     const dates = month === 9 ? ["2026-09-29", "2026-09-30"] : month === 10 ? ["2026-10-01", "2026-10-31"] : ["2026-11-01", "2026-11-02"];
@@ -30,6 +32,29 @@ beforeEach(() => {
 });
 
 describe("買い物の対象月と集計", () => {
+  it("対象期間の日別人数を取得し、変更のある日だけ買い物量を変更する", async () => {
+    mock.overrides.mockResolvedValue({ "2026-09-30": { adultCount: 2, childCount: 2 } });
+    const shopping = await getPlannedShopping();
+    expect(mock.overrides).toHaveBeenCalledWith(expect.anything(), "family", "2026-09-30", "2026-11-01");
+    expect(shopping.groups[0].items[0].label).toBe("にんじん 3.8本");
+  });
+
+  it("日別人数の読み込み失敗を通常人数として扱わない", async () => {
+    mock.overrides.mockRejectedValueOnce(new Error("dinner_servings_unavailable"));
+    await expect(getPlannedShopping()).rejects.toThrow("dinner_servings_unavailable");
+  });
+
+  it("購入後の減員で再購入させず、増員は不足分だけを表示する", async () => {
+    mock.settings.shopping_range_end = "2026-09-30";
+    const before = await getPlannedShopping();
+    mock.completions = [{ id: "completion", completed_at: "2026-09-30T00:00:00Z", range_start: "2026-09-30", range_end: "2026-09-30",
+      contributions: before.groups[0].items[0].contributions }];
+    mock.overrides.mockResolvedValue({ "2026-09-30": { adultCount: 2, childCount: 0 } });
+    expect((await getPlannedShopping()).groups).toEqual([]);
+    mock.overrides.mockResolvedValue({ "2026-09-30": { adultCount: 5, childCount: 0 } });
+    expect((await getPlannedShopping()).groups[0].items[0].label).toBe("にんじん 0.25本");
+  });
+
   it("鶏肉の枚数表示でも従来の重量から作った保存キーを保持する", async () => {
     mock.settings.shopping_range_end = "2026-09-30";
     mock.resolve.mockReturnValue([{ date: "2026-09-30", recipe: {

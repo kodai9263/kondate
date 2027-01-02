@@ -70,6 +70,7 @@ describe("mergeTodayPlan", () => {
         prepMin: 0,
         cookMin: 25,
         ingredientsScalable: false,
+        hasSeparateSide: false,
         morning: [],
         evening: [
           "冬瓜を薄切りにし、水・だしと中火で10分煮て、醤油と塩で味を整える",
@@ -99,6 +100,20 @@ describe("mergeTodayPlan", () => {
     }];
 
     expect(mergeTodayPlan(fallbackToday, rows).dinner.seasonings).toEqual([]);
+  });
+
+  it("写真・自作レシピもDBの基準人数を使って換算可能にする", () => {
+    const row: DailyPlanRow = { plan_entry_id: "dinner-entry", meal_type: "dinner", recipe_name: "そば",
+      prep_minutes: 0, cook_minutes: 20, servings_base: 1, meta: { ingredients_text: "そば1玉\n水100cc" }, steps: [] };
+    expect(mergeTodayPlan(fallbackToday, [row]).dinner).toMatchObject({ servingsBase: 1, ingredientsScalable: true });
+    expect(mergeTodayPlan(fallbackToday, [{ ...row, meta: { ...row.meta, servings_base: 4 } }]).dinner.servingsBase).toBe(1);
+  });
+
+  it("基準人数がない別料理へ候補料理の人数を流用しない", () => {
+    const fallback = { ...fallbackToday, dinner: { ...fallbackToday.dinner, servingsBase: 4, ingredientsScalable: true } };
+    const row: DailyPlanRow = { plan_entry_id: "dinner-entry", meal_type: "dinner", recipe_name: "別の料理",
+      prep_minutes: 0, cook_minutes: 20, meta: null, steps: [] };
+    expect(mergeTodayPlan(fallback, [row]).dinner).toMatchObject({ servingsBase: undefined, ingredientsScalable: false });
   });
 
   it("自作副菜の名前と手順を今日画面へ反映する", () => {

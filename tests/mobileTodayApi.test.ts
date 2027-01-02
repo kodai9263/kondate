@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   planningAccess: vi.fn(),
   getHouseholdPlannerContext: vi.fn(), getBreakfastVersions: vi.fn(),
   findTodayPlan: vi.fn(), resolveMonthlyDinnerPlan: vi.fn(), dailyRows: [] as Record<string, unknown>[],
+  servingRows: [] as Record<string, unknown>[], servingError: null as unknown,
 }));
 
 vi.mock("@/lib/supabase/mobile", () => ({ createMobileRequestClient: mocks.createClient }));
@@ -30,11 +31,12 @@ function request(origin = "capacitor://localhost", authorization?: string) {
 function fakeClient() {
   const from = vi.fn((table: string) => {
     const chain = {
-      select: () => chain, eq: () => chain, order: () => chain, limit: () => chain,
+      select: () => chain, eq: () => chain, order: () => chain, limit: () => chain, gte: () => chain, lte: () => chain,
       single: async () => ({ data: { household_id: "household-1" }, error: null }),
       maybeSingle: async () => ({ data: table === "profiles" ? { id: "user-1" }
         : { status: "active", current_period_end: null }, error: null }),
-      then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: table === "v_daily_plan" ? mocks.dailyRows : [], error: null }).then(resolve),
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: table === "v_daily_plan" ? mocks.dailyRows
+        : table === "household_dinner_servings" ? mocks.servingRows : [], error: table === "household_dinner_servings" ? mocks.servingError : null }).then(resolve),
     };
     return chain;
   });
@@ -44,6 +46,7 @@ function fakeClient() {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.dailyRows = [];
+  mocks.servingRows = []; mocks.servingError = null;
   mocks.planningAccess.mockResolvedValue({ paid: true, canPlan: true, trial: null });
   mocks.createClient.mockReturnValue(fakeClient());
   mocks.getHouseholdAccess.mockResolvedValue({ canAccess: true, canPlan: true, hasPaidPlan: true });
@@ -89,9 +92,25 @@ describe("スマホ向け今日の献立API", () => {
     expect(await response.json()).toMatchObject({ version: 1,
       today: { date: "2026-09-27", dinner: { dinner: "夕食の候補がありません" } },
       familySize: { adultCount: 2, childCount: 0 },
+      dinnerServingState: { defaultFamilySize: { adultCount: 2, childCount: 0 }, familySize: { adultCount: 2, childCount: 0 }, override: null, servings: 2 },
     });
     expect(mocks.getHouseholdPlannerContext).toHaveBeenCalledWith(2026, 9, true, expect.any(Object), token);
     expect(OPTIONS(request()).status).toBe(204);
+  });
+
+  it("今日だけの人数と通常の家族設定を分けて返す", async () => {
+    mocks.getHouseholdPlannerContext.mockResolvedValue({ preferences: { adultCount: 2, childCount: 3 }, recipes: [] });
+    mocks.servingRows = [{ date: "2026-09-27", adult_count: 2, child_count: 2 }];
+    const response = await GET(request("capacitor://localhost", `Bearer ${token}`));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ familySize: { adultCount: 2, childCount: 3 }, servings: 3.2,
+      dinnerServingState: { defaultFamilySize: { adultCount: 2, childCount: 3 }, familySize: { adultCount: 2, childCount: 2 }, override: { adultCount: 2, childCount: 2 } } });
+  });
+
+  it("日別人数を読み込めなければ通常人数で成功扱いにしない", async () => {
+    mocks.servingError = { message: "unavailable" };
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    expect((await GET(request("capacitor://localhost", `Bearer ${token}`))).status).toBe(503);
   });
 });
 

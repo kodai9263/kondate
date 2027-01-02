@@ -1,7 +1,8 @@
 import { getBreakfastVersions } from "@/lib/breakfast/server";
 import { getFirstWeekAccess } from "@/lib/billing/firstWeek.server";
 import { breakfastForDate } from "@/lib/breakfast/settings";
-import { getAdultEquivalent } from "@/lib/family/servings";
+import { getDinnerServingOverrides } from "@/lib/family/dinnerServings.server";
+import { resolveDinnerServingState } from "../../../../../../shared/dinnerServings";
 import { menuData } from "@/lib/menuData";
 import { authorizeMobileRequest, mobileJsonError, mobileNoStore, mobileOrigin, mobileResponseHeaders } from "@/lib/mobile/request";
 import { plannedSideName, resolveMonthlyDinnerPlan } from "@/lib/nutrition/planner";
@@ -30,9 +31,10 @@ export async function GET(request: Request) {
     if (!access.paid && !access.trial) return mobileJsonError("planner_setup_required", 403, origin);
     const baseToday = findTodayPlan(menuData);
     const [year, month] = baseToday.date.split("-").map(Number);
-    const [planner, breakfastState] = await Promise.all([
+    const [planner, breakfastState, servingOverrides] = await Promise.all([
       getHouseholdPlannerContext(year, month, true, authorized.supabase, authorized.accessToken),
       getBreakfastVersions(authorized.supabase),
+      getDinnerServingOverrides(authorized.supabase, authorized.householdId, baseToday.date, baseToday.date),
     ]);
     if (breakfastState.error) return mobileJsonError("today_unavailable", 503, origin);
     const breakfast = breakfastForDate(breakfastState.versions, baseToday.date);
@@ -59,18 +61,21 @@ export async function GET(request: Request) {
       seasonings: ingredients?.split("\n").filter(Boolean) ?? [],
       sideSteps: resolveCustomSideSteps(cookingDinner?.sideDish),
       sideServingsBase: cookingDinner?.sideDish?.servingsBase,
+      hasSeparateSide: cookingDinner?.sideMode === "custom",
     } };
 
     const { data, error } = await authorized.supabase.from("v_daily_plan")
-      .select("plan_entry_id,household_id,meal_type,recipe_name,prep_minutes,cook_minutes,meta,steps,side_mode,side_dish")
+      .select("plan_entry_id,household_id,meal_type,recipe_name,prep_minutes,cook_minutes,meta,steps,side_mode,side_dish,servings_base")
       .eq("household_id", authorized.householdId).eq("date", baseToday.date);
     if (error) return mobileJsonError("today_unavailable", 503, origin);
     const rows = ((data ?? []) as DailyPlanRow[]).filter((row) => !dinnerSkipped || row.meal_type === "breakfast");
     const today = mergeTodayPlan(selectedToday, rows);
+    const dinnerServingState = resolveDinnerServingState(planner.preferences, servingOverrides[baseToday.date]);
     return Response.json({ version: 1, fetchedAt: new Date().toISOString(), today,
       taskBindings: buildTodayTaskBindings(today, rows),
       familySize: { adultCount: planner.preferences.adultCount, childCount: planner.preferences.childCount },
-      servings: Math.max(1, Math.ceil(getAdultEquivalent(planner.preferences))),
+      servings: dinnerServingState.servings,
+      dinnerServingState,
     }, { headers: mobileResponseHeaders(origin) });
   } catch (error) {
     console.error("Mobile today snapshot failed", error);

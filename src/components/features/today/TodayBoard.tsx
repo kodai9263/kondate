@@ -2,51 +2,79 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { setTodayTaskChecked } from "@/app/app/actions";
+import { useRouter } from "next/navigation";
+import { saveTodayServings, setTodayTaskChecked } from "@/app/app/actions";
 import { CookingBasics } from "@/components/features/recipes/CookingBasics";
-import { RecipeIngredientLine, StepSeasoningGuide } from "@/components/features/recipes/SeasoningGuide";
-import { getSeasoningGroups, type SeasoningGroup } from "@/lib/recipes/seasoningGroups";
 import { CheckRow } from "@/components/ui/CheckRow";
-import { formatServingLabel, getRecipeServings, scaleRecipeIngredient, scaleQuantityText, type FamilySize } from "@/lib/family/servings";
+import type { FamilySize } from "@/lib/family/servings";
 import { MealFeedbackForm } from "@/components/features/feedback/MealFeedbackForm";
 import { countCheckedTasks, countTasks, type TodayTaskBinding, type TodayTaskBindings, updateTaskBindings } from "@/lib/realtime/taskState";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import type { PlanMeal } from "@/types/domain";
-import { isSeparateSideIngredient } from "@/lib/nutrition/sideDish";
+import { DinnerServingsControl } from "../../../../shared/DinnerServingsControl";
+import { buildDinnerDisplay } from "../../../../shared/dinnerDisplay";
+import { resolveDinnerServingState, type DinnerServingState } from "../../../../shared/dinnerServings";
+import { parseRecipeIngredientHeading } from "../../../../shared/recipeIngredientGroups";
+import { RecipeStepText } from "../../../../shared/RecipeIngredients";
 
-export function TodayBoard({
-  familySize,
-  feedbackStatus,
-  today,
-  initialTaskBindings,
-  dinnerAvailable = true,
-  dinnerSkipped = false,
-}: {
+type TodayBoardProps = {
   familySize: FamilySize;
+  initialDinnerServingState?: DinnerServingState;
   feedbackStatus?: string;
   today: PlanMeal;
   initialTaskBindings: TodayTaskBindings;
   dinnerAvailable?: boolean;
   dinnerSkipped?: boolean;
-}) {
+};
+
+export function TodayBoard(props: TodayBoardProps) {
+  const state = props.initialDinnerServingState ?? resolveDinnerServingState(props.familySize);
+  // 日付や保存済み人数が変わったら、前日のプレビューやチェックを持ち越さない。
+  const taskIdentity = Object.values(props.initialTaskBindings).flatMap(tasks => tasks.map(task => [task.planEntryId, task.stepId, task.text]));
+  return <TodayBoardContent key={JSON.stringify([props.today.date, state, props.today.dinner, taskIdentity])} {...props} initialDinnerServingState={state} />;
+}
+
+function TodayBoardContent({
+  familySize,
+  initialDinnerServingState,
+  feedbackStatus,
+  today,
+  initialTaskBindings,
+  dinnerAvailable = true,
+  dinnerSkipped = false,
+}: TodayBoardProps) {
+  const router = useRouter();
+  const [servingState, setServingState] = useState(initialDinnerServingState ?? resolveDinnerServingState(familySize));
+  const [servingPreview, setServingPreview] = useState<DinnerServingState | null>(null);
+  const activeServings = servingPreview ?? servingState;
   const [taskBindings, setTaskBindings] = useState(initialTaskBindings);
   const [pendingStepIds, setPendingStepIds] = useState(() => new Set<string>());
   const [error, setError] = useState("");
-  const totalTasks = countTasks(taskBindings);
-  const checkedCount = countCheckedTasks(taskBindings);
   const planEntryIds = useMemo(() => Array.from(new Set(
     [...initialTaskBindings.breakfast, ...initialTaskBindings.seasoning, ...initialTaskBindings.morning, ...initialTaskBindings.evening]
       .map((task) => task.planEntryId)
       .filter((id): id is string => Boolean(id)),
   )), [initialTaskBindings]);
   const planEntryFilter = planEntryIds.join(",");
-  const seasoningTasks = useMemo(
-    () => taskBindings.seasoning.map((task) => ({ ...task, text: today.dinner.sideServingsBase && isSeparateSideIngredient(task.text)
-      ? scaleRecipeIngredient(task.text, getRecipeServings(familySize), today.dinner.sideServingsBase)
-      : today.dinner.ingredientsScalable ? scaleRecipeIngredient(task.text, getRecipeServings(familySize), today.dinner.servingsBase ?? 4) : today.dinner.servingsBase ? task.text : scaleQuantityText(task.text, familySize) })),
-    [familySize, taskBindings.seasoning, today.dinner.ingredientsScalable, today.dinner.servingsBase, today.dinner.sideServingsBase],
-  );
-  const seasoningGroups = getSeasoningGroups(seasoningTasks.map((task) => task.text));
+  const display = buildDinnerDisplay({ ...today.dinner, seasonings: taskBindings.seasoning.map(task => task.text),
+    evening: [...taskBindings.morning, ...taskBindings.evening].map(task => task.text) }, activeServings.servings);
+  const seasoningTasks = taskBindings.seasoning.map((task, index) => ({ ...task, text: display.ingredients[index] ?? task.text }));
+  const morningTasks = taskBindings.morning.map((task, index) => ({ ...task, text: display.evening[index] ?? task.text }));
+  const eveningTasks = taskBindings.evening.map((task, index) => ({ ...task, text: display.evening[index + morningTasks.length] ?? task.text }));
+  const mainKnown = typeof today.dinner.servingsBase === "number" && Number.isFinite(today.dinner.servingsBase) && today.dinner.servingsBase > 0;
+  const sideUnknown = (today.dinner.hasSeparateSide ?? Boolean(today.dinner.sideSteps?.length))
+    && !(typeof today.dinner.sideServingsBase === "number" && Number.isFinite(today.dinner.sideServingsBase) && today.dinner.sideServingsBase > 0);
+  const quantityLabel = mainKnown ? `${activeServings.servings}人分${sideUnknown ? "・副菜は元の分量" : ""}` : "元の分量（人数未確認）";
+  const checkableBindings = { ...taskBindings, seasoning: seasoningTasks.filter(task => !parseRecipeIngredientHeading(task.text)) };
+  const totalTasks = countTasks(checkableBindings);
+  const checkedCount = countCheckedTasks(checkableBindings);
+
+  useEffect(() => {
+    const nextDay = Date.parse(`${today.date}T00:00:00+09:00`) + 86_400_000;
+    if (!Number.isFinite(nextDay)) return;
+    const timer = window.setTimeout(() => router.refresh(), Math.max(0, nextDay - Date.now() + 1000));
+    return () => window.clearTimeout(timer);
+  }, [router, today.date]);
 
   useEffect(() => {
     const supabase = getSupabaseBrowser();
@@ -111,7 +139,14 @@ export function TodayBoard({
         <p className="text-sm text-kondate-muted">{formatDateLabel(today)}</p>
         <h1 className="font-mincho mt-1.5 text-[27px] font-bold leading-tight">{today.dinner.dinner}</h1>
         <p className="mt-1.5 text-[15px] text-kondate-muted">{today.dinner.side}</p>
-        {dinnerAvailable ? <p className="mt-3 text-xs text-kondate-faint">{formatServingLabel(familySize)}・{today.dinner.totalMin ? `完成まで約${today.dinner.totalMin}分` : `夜 ${today.dinner.cookMin}分`}</p> : dinnerSkipped ? <p role="status" className="mt-3 text-sm leading-7 text-kondate-muted">夕食の準備はお休みです。<Link href="/app/planner" className="text-kondate-accent underline">献立を戻す</Link></p> : <p role="status" className="mt-3 text-sm leading-7 text-kondate-muted">条件に合う40分以内の料理がありません。<Link href="/app/recipes" className="text-kondate-accent underline">メニューを確認する</Link></p>}
+        {dinnerAvailable ? <><p className="mt-3 text-xs text-kondate-faint">{today.dinner.totalMin ? `完成まで約${today.dinner.totalMin}分` : `夜 ${today.dinner.cookMin}分`}</p>
+          <DinnerServingsControl state={servingState} onPreview={setServingPreview} onSave={async familySize => {
+            const result = await saveTodayServings({ date: today.date, familySize });
+            if (!result.ok || !result.state) throw new Error(result.error || "人数を保存できませんでした。接続を確認してください。");
+            setServingState(result.state);
+            router.refresh();
+            return result.state;
+          }} /></> : dinnerSkipped ? <p role="status" className="mt-3 text-sm leading-7 text-kondate-muted">夕食の準備はお休みです。<Link href="/app/planner" className="text-kondate-accent underline">献立を戻す</Link></p> : <p role="status" className="mt-3 text-sm leading-7 text-kondate-muted">条件に合う40分以内の料理がありません。<Link href="/app/recipes" className="text-kondate-accent underline">メニューを確認する</Link></p>}
 
         <div className="mt-5 flex items-center gap-3">
           <span className="h-[3px] flex-1 overflow-hidden rounded-full bg-kondate-line">
@@ -141,21 +176,21 @@ export function TodayBoard({
       {taskBindings.morning.length > 0 ? <MealBlock
         rule="border-kondate-morningInk"
         title="朝の仕込み"
-        seasoningGroups={seasoningGroups}
         minutes={today.dinner.prepMin}
-        tasks={taskBindings.morning}
+        tasks={morningTasks}
         pendingStepIds={pendingStepIds}
         onCheckedChange={updateTask}
       /> : null}
 
       {dinnerAvailable ? <CookingBasics /> : null}
       {today.dinner.recipeNotes?.length ? <ul className="list-disc space-y-2 pl-5 text-sm leading-7 text-kondate-muted">{today.dinner.recipeNotes.map((note) => <li key={note}>{note}</li>)}</ul> : null}
+      {display.warnings.length ? <ul className="space-y-2 text-sm leading-7 text-kondate-muted">{display.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
 
       {seasoningTasks.length > 0 ? <MealBlock
         rule="border-kondate-eveningInk"
         title="材料・調味料"
         ingredients
-        note={today.dinner.ingredientsScalable ? `${getRecipeServings(familySize)}人分に換算` : today.dinner.servingsBase ? `${today.dinner.servingsBase}人分（保存した分量）` : formatServingLabel(familySize)}
+        note={`${quantityLabel}${servingPreview ? "（未保存のプレビュー）" : ""}`}
         tasks={seasoningTasks}
         pendingStepIds={pendingStepIds}
         onCheckedChange={updateTask}
@@ -164,10 +199,9 @@ export function TodayBoard({
       {dinnerAvailable ? <MealBlock
         rule="border-kondate-eveningInk"
         title="夜の手順"
-        seasoningGroups={seasoningGroups}
         note={today.dinner.totalMin ? "下ごしらえから順番に進めてください" : undefined}
         numbered
-        tasks={taskBindings.evening}
+        tasks={eveningTasks}
         pendingStepIds={pendingStepIds}
         onCheckedChange={updateTask}
       /> : null}
@@ -175,7 +209,7 @@ export function TodayBoard({
       {dinnerAvailable && today.dinner.sideSteps?.length ? <section className="border-l-2 border-kondate-eveningInk pl-4">
         <h2 className="text-sm font-semibold">副菜の手順</h2>
         <p className="mt-0.5 text-sm text-kondate-muted">{today.dinner.side}</p>
-        <ol className="mt-3 space-y-3 text-sm leading-7">{today.dinner.sideSteps.map((step, index) => <li key={`${index}-${step}`} className="flex gap-3"><span className="font-semibold text-kondate-accent">{index + 1}.</span><span className="min-w-0">{step}<StepSeasoningGuide step={step} groups={seasoningGroups} /></span></li>)}</ol>
+        <ol className="mt-3 space-y-3 text-sm leading-7">{display.sideSteps.map((step, index) => <li key={`${index}-${step}`} className="flex gap-3"><span className="font-semibold text-kondate-accent">{index + 1}.</span><span className="min-w-0"><RecipeStepText text={step} /></span></li>)}</ol>
       </section> : null}
 
       {dinnerAvailable ? <MealFeedbackForm servedOn={today.date} recipeName={today.dinner.dinner} status={feedbackStatus} /> : null}
@@ -191,7 +225,6 @@ function MealBlock({
   subtitle,
   numbered = false,
   ingredients = false,
-  seasoningGroups = [],
   tasks,
   pendingStepIds,
   onCheckedChange,
@@ -203,7 +236,6 @@ function MealBlock({
   subtitle?: string;
   numbered?: boolean;
   ingredients?: boolean;
-  seasoningGroups?: SeasoningGroup[];
   tasks: TodayTaskBinding[];
   pendingStepIds: Set<string>;
   onCheckedChange: (task: TodayTaskBinding, checked: boolean) => void;
@@ -217,7 +249,7 @@ function MealBlock({
       </div>
       {subtitle ? <p className="mt-0.5 text-sm text-kondate-muted">{subtitle}</p> : null}
       <div className="mt-1.5 divide-y divide-kondate-line">
-        {tasks.map((task, index) => (
+        {tasks.map((task, index) => ingredients && parseRecipeIngredientHeading(task.text) ? <h3 key={task.stepId ?? `${index}:${task.text}`} className="bg-kondate-accentSoft/50 px-3 py-2 text-sm font-semibold text-kondate-accent">{parseRecipeIngredientHeading(task.text)?.heading}</h3> : (
           <CheckRow
             key={task.stepId ?? task.text}
             checked={task.checked}
@@ -225,8 +257,7 @@ function MealBlock({
             onCheckedChange={(checked) => onCheckedChange(task, checked)}
           >
             {numbered ? <span className="mr-2 font-semibold text-kondate-accent">{index + 1}.</span> : null}
-            {ingredients ? <RecipeIngredientLine text={task.text} /> : task.text}
-            <StepSeasoningGuide step={task.text} groups={seasoningGroups} />
+            <RecipeStepText text={task.text} />
           </CheckRow>
         ))}
       </div>

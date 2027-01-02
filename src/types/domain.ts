@@ -17,6 +17,7 @@ export type Dinner = {
   totalMin?: number;
   recipeNotes?: string[];
   servingsBase?: number;
+  hasSeparateSide?: boolean;
   ingredientsScalable?: boolean;
   morning: string[];
   evening: string[];

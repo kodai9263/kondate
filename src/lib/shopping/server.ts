@@ -5,6 +5,8 @@ import { cache } from "react";
 import { getBreakfastVersions } from "@/lib/breakfast/server";
 import { getCurrentHouseholdPreferences } from "@/lib/family/server";
 import { getRecipeServings } from "@/lib/family/servings";
+import { getDinnerServingOverrides } from "@/lib/family/dinnerServings.server";
+import { resolveDinnerServingState } from "../../../shared/dinnerServings";
 import { getHouseholdPlannerContext } from "@/lib/nutrition/server";
 import { resolveMonthlyDinnerPlan } from "@/lib/nutrition/planner";
 import { getSupabaseServer } from "@/lib/supabase/server";
@@ -42,7 +44,7 @@ export const getPlannedShopping = cache(async (client?: ShoppingClient, accessTo
   const context = await getShoppingContext(client, accessToken);
   const { period, preferences } = context;
   const months = [...new Set(shoppingDates(period.start, period.end).map((date) => date.slice(0, 7)))];
-  const [monthly, breakfast, completions] = await Promise.all([
+  const [monthly, breakfast, completions, dinnerOverrides] = await Promise.all([
     Promise.all(months.map(async (key) => {
       const [year, month] = key.split("-").map(Number);
       const planner = client
@@ -53,15 +55,17 @@ export const getPlannedShopping = cache(async (client?: ShoppingClient, accessTo
     })),
     client ? getBreakfastVersions(context.supabase) : getBreakfastVersions(),
     getShoppingCompletions(context),
+    getDinnerServingOverrides(context.supabase, context.householdId, period.start, period.end),
   ]);
   if (breakfast.error) throw new Error("shopping_breakfast_unavailable");
   const overlapsCurrentPeriod = (completion: { range_start: string; range_end: string }) =>
     completion.range_start <= period.end && completion.range_end >= period.start;
   const overlappingCompletions = completions.filter(overlapsCurrentPeriod);
-  const purchasedContributionKeys = overlappingCompletions.flatMap((completion) => completion.contributions)
-    .map((contribution) => contribution.key);
+  const purchasedContributions = overlappingCompletions.flatMap((completion) => completion.contributions);
+  const servingsByDate = Object.fromEntries(Object.entries(dinnerOverrides).map(([date, familySize]) =>
+    [date, resolveDinnerServingState(preferences, familySize).servings]));
   const result = buildPlannedShopping({ start: period.start, end: period.end, dinners: monthly.flat(),
-    breakfastVersions: breakfast.versions, servings: getRecipeServings(preferences), purchasedContributionKeys });
+    breakfastVersions: breakfast.versions, servings: getRecipeServings(preferences), servingsByDate, purchasedContributions });
   const groups = result.groups.map((group) => ({ ...group, items: group.items.map((item) => ({
     ...item,
     // 表示名と保存キーを分離し、長文や分量変更でも古いチェックを誤適用しない。
@@ -109,7 +113,7 @@ function isStoredContribution(value: unknown): value is StoredContribution {
   const contribution = value as Record<string, unknown>;
   return typeof contribution.key === "string" && typeof contribution.date === "string"
     && typeof contribution.meal === "string" && typeof contribution.original === "string"
-    && typeof contribution.scale === "number";
+    && typeof contribution.scale === "number" && Number.isFinite(contribution.scale) && contribution.scale > 0;
 }
 
 export async function getSavedShoppingState(context: Awaited<ReturnType<typeof getShoppingContext>>) {

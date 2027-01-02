@@ -66,7 +66,7 @@ describe("初心者向けレシピの分量と表示", () => {
     }
   });
 
-  it("今日画面へ新しい材料基準を渡し、家庭アレンジに自動換算を適用しない", () => {
+  it("今日画面へ材料基準を渡し、基準人数がある家庭アレンジも換算する", () => {
     const row: DailyPlanRow = {
       plan_entry_id: "entry", meal_type: "dinner", recipe_name: "レシピ", prep_minutes: 0, cook_minutes: 20,
       meta: { total_minutes: 40, servings_base: 4, recipe_detail_version: 2, recipe_notes: ["待ち時間を含む"], ingredients_text: "卵 3個" },
@@ -75,6 +75,6 @@ describe("初心者向けレシピの分量と表示", () => {
     const fallback = findTodayPlan(menuData);
     const result = mergeTodayPlan(fallback, [row]).dinner;
     expect(result).toMatchObject({ totalMin: 40, servingsBase: 4, ingredientsScalable: true, morning: [], evening: ["卵を焼く"], seasonings: ["卵 3個"] });
-    expect(mergeTodayPlan(fallback, [{ ...row, meta: { ...row.meta, step_customization: true } }]).dinner.ingredientsScalable).toBe(false);
+    expect(mergeTodayPlan(fallback, [{ ...row, meta: { ...row.meta, step_customization: true } }]).dinner.ingredientsScalable).toBe(true);
   });
 });
